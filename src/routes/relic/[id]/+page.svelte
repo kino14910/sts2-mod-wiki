@@ -1,17 +1,10 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
 	import DetailTitle from '#lib/components/DetailTitle.svelte'
-	import RelicInfobox from '#lib/components/RelicInfobox.svelte'
-	import WikiDruidBox from '#lib/components/WikiDruidBox.svelte'
-	import WikiGameTabs from '#lib/components/WikiGameTabs.svelte'
-	import WikiHeading from '#lib/components/WikiHeading.svelte'
-	import WikiInline from '#lib/components/WikiInline.svelte'
-	import WikiIntro from '#lib/components/WikiIntro.svelte'
-	import WikiNavbox from '#lib/components/WikiNavbox.svelte'
-	import WikiTable from '#lib/components/WikiTable.svelte'
-	import WikiText from '#lib/components/WikiText.svelte'
-	import WikiToc from '#lib/components/WikiToc.svelte'
-	import CommentList from '#lib/components/wiki/comments/CommentList.svelte'
+	import { RelicInfobox, WikiDruidBox, WikiGameTabs } from '#lib/features/reference'
+	import { WikiHeading, WikiIntro, WikiNavbox, WikiTable, WikiToc } from '#lib/features/wiki-content'
+	import { WikiInline, WikiText } from '#lib/features/wiki-renderer'
+	import { CommentList } from '#lib/features/wiki-articles'
 	import {
 		collectionCharacterName,
 		collectionRarityName,

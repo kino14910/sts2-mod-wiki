@@ -8,8 +8,7 @@ vi.mock('virtual:mods', async () => ({
 	iconFiles: (await import('./fixtures/mock-catalog')).iconFiles
 }))
 
-import GameText from '#lib/components/GameText.svelte'
-import WikiText from '#lib/components/WikiText.svelte'
+import { GameText, WikiText } from '#lib/features/wiki-renderer'
 import real from './fixtures/real-game-templates.json'
 
 describe('text rendering in the browser', () => {

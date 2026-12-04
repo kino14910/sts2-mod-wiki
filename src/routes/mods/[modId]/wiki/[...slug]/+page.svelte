@@ -1,7 +1,6 @@
 <script lang="ts">
 	import { refreshAll } from '$app/navigation'
-	import WikiModerationPanel from '#lib/components/wiki/WikiModerationPanel.svelte'
-	import WikiSectionPanel from '#lib/components/wiki/WikiSectionPanel.svelte'
+	import { WikiModerationPanel, WikiSectionPanel } from '#lib/features/wiki-articles'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()

@@ -1,5 +1,5 @@
 <script lang="ts">
-	import SiteHeader from '#lib/components/SiteHeader.svelte';
+	import { SiteHeader } from '#lib/features/layout'
 	import { m } from '#lib/paraglide/messages';
 	import { CHARACTER_ASSETS } from '#lib/data/mods';
 	import { frameTintFilterId, frameTintMatrix } from '#lib/frame-tint';

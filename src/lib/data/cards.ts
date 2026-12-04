@@ -275,6 +275,11 @@ export function isUpgradable(card: Card) {
 	return card.upgrade !== undefined;
 }
 
+/** 升级标记：末尾已有 +（含全角）就不再追加，其他特殊标记原样保留。 */
+export function upgradedCardName(name: string): string {
+	return /[+＋]\s*$/.test(name) ? name : `${name}+`
+}
+
 /** 普通字段覆盖、variables 浅合并、keywords 完整替换，运行时唯一计算升级结果 */
 export function resolveCard(card: Card, upgraded: boolean): CardView {
 	const baseVariables = card.variables ?? {};
@@ -284,7 +289,7 @@ export function resolveCard(card: Card, upgraded: boolean): CardView {
 	return {
 		...card,
 		...patch,
-		name: `${card.name}+`,
+		name: upgradedCardName(card.name),
 		...(patch.variables && {
 			variables: { ...card.variables, ...patch.variables }
 		}),

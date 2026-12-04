@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import GlossaryView from '#lib/components/GlossaryView.svelte';
+	import { GlossaryView } from '#lib/features/glossary'
 	import { KEYWORDS, POWERS } from '#lib/data/glossary';
 	import { m } from '#lib/paraglide/messages';
 

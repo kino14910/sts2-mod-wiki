@@ -2,8 +2,7 @@
 	import { afterNavigate, goto } from '$app/navigation'
 	import { browser } from '$app/env'
 	import { page } from '$app/state'
-	import CardFilters from '#lib/components/CardFilters.svelte'
-	import CardRow from '#lib/components/CardRow.svelte'
+	import { CardFilters, CardRow } from '#lib/features/cards'
 	import {
 		CARD_TYPES,
 		rarityMatches,

@@ -1,13 +1,14 @@
 import { CARDS } from './mods'
 import { cardHref, rarityInfo, rarityMatches, rarityRank, type Card } from './cards'
 import { colorName, localizedCards, rarityName } from './localize'
-import { publicEntityKey } from '#lib/entities'
+import { publicEntityKey, type ScopedEntityRef } from '#lib/entities'
 import { m } from '#lib/paraglide/messages'
 
 export interface CardNavboxItem {
 	name: string
 	href: string | null
 	key: string
+	ref?: ScopedEntityRef
 }
 
 export interface CardNavboxGroup {
@@ -47,7 +48,12 @@ export function buildCardNavbox(card: Card, cardsPath = '/cards'): CardNavbox {
 			.sort((a, b) => a.name.localeCompare(b.name))
 			.map((entry) => {
 				const key = entityKey(entry)
-				return { name: entry.name, href: key === selfKey ? null : cardHref(entry), key }
+				return {
+					name: entry.name,
+					href: key === selfKey ? null : cardHref(entry),
+					key,
+					ref: { type: 'card' as const, id: entry.id, modId: entry.mod }
+				}
 			})
 		return { label: rarityName(rarity), key: rarity, href: filterHref(rarity), rows: [{ items }] }
 	}).filter((group) => group.rows[0].items.length > 0)

@@ -1,6 +1,6 @@
 <script lang="ts">
 	import { resolve } from '$app/paths';
-	import CollectionView from '#lib/components/CollectionView.svelte';
+	import { CollectionView } from '#lib/features/collections'
 	import { POTION_RARITIES } from '#lib/data/collections';
 	import { RELICS, POTIONS } from '#lib/data/mods';
 	import { m } from '#lib/paraglide/messages';

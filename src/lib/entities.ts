@@ -45,6 +45,41 @@ export function parseEntityKey(key: string): EntityRef | null {
 	return { type, id }
 }
 
+const HREF_TYPE_SEGMENTS: Record<string, EntityType> = {
+	cards: 'card',
+	relic: 'relic',
+	power: 'power',
+	potions: 'potion',
+	keywords: 'keyword'
+}
+
+function refFromId(type: EntityType, raw: string): ScopedEntityRef | null {
+	try {
+		const id = decodeURIComponent(raw)
+		return isValidEntityRef({ type, id }) ? { type, id } : null
+	} catch {
+		return null
+	}
+}
+
+/** entityHref 的逆解析：站内实体链接 → ref，供 Navbox / 旧 Wiki token 复用。 */
+export function refFromEntityHref(href: string | null | undefined): ScopedEntityRef | null {
+	if (!href) return null
+	const hash = href.indexOf('#')
+	const fragment = hash >= 0 ? href.slice(hash + 1) : ''
+	const pathname = (hash >= 0 ? href.slice(0, hash) : href).split('?')[0]
+
+	const direct = /^\/(cards|relic|power|potions|keywords)\/([^/]+)\/?$/.exec(pathname)
+	if (direct) return refFromId(HREF_TYPE_SEGMENTS[direct[1]], direct[2])
+
+	const anchored = /^\/(potions|keywords)\/?$/.exec(pathname)
+	if (anchored && fragment) {
+		const type = HREF_TYPE_SEGMENTS[anchored[1]]
+		return refFromId(type, type === 'potion' ? fragment.replace(/^potion-/, '') : fragment)
+	}
+	return null
+}
+
 export function entityHref(ref: ScopedEntityRef): string | null {
 	const publicId = publicEntityId(ref)
 	if (publicId === null) return null

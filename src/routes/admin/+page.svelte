@@ -1,7 +1,7 @@
 <script lang="ts">
 	import { resolve } from '$app/paths'
 	import { onMount } from 'svelte'
-	import DiffView from '#lib/components/wiki/DiffView.svelte'
+	import { DiffView } from '#lib/features/wiki-articles'
 	import { m } from '#lib/paraglide/messages'
 	import { getLocale } from '#lib/paraglide/runtime'
 	import { wikiUi } from '#lib/wiki-article'
