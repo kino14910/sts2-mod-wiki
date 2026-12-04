@@ -152,7 +152,7 @@ test('imported Fgo card loads decoded art and renders English and Chinese base a
 	await expect(page).toHaveURL(new RegExp(`/cards/fgo(?::|%3A)${card!.id}$`, 'i'))
 	await expect(page.locator('.card-article')).toHaveAttribute('data-entity-id', `fgo:${card!.id}`)
 	const infobox = page.locator('.card-infobox')
-	const description = infobox.locator('.card-desc .desc-body')
+	const description = infobox.locator('.card-thumb .desc-body')
 	const upgrade = infobox.getByRole('checkbox')
 	const art = infobox.locator('img.art-image')
 	await expect(art).toHaveAttribute('src', /^\/imported\/fgo\//)
@@ -212,7 +212,7 @@ test('real TeslaCoil cards have isolated canonical pages, publication, history, 
 	await expect(page.locator('.card-article')).toHaveAttribute('data-mod-id', 'sts2')
 	await expect(page.locator('.card-infobox img.art-image')).not.toHaveAttribute('src', /^\/imported\/fgo\//)
 	const baseHead = await head(page, 'notes')
-	const baseDescription = await page.locator('.card-infobox .card-desc .desc-body').innerText()
+	const baseDescription = await page.locator('.card-infobox .card-thumb .desc-body').innerText()
 	const baseComment = `Base TeslaCoil discussion ${randomUUID()}`
 	const modComment = `Fgo TeslaCoil discussion ${randomUUID()}`
 	const marker = `Fgo TeslaCoil publication ${randomUUID()}`
@@ -247,8 +247,8 @@ test('real TeslaCoil cards have isolated canonical pages, publication, history, 
 		const art = page.locator('.card-infobox img.art-image')
 		await expect(art).toHaveAttribute('src', /^\/imported\/fgo\//)
 		await expect.poll(() => art.evaluate((image) => (image as HTMLImageElement).naturalWidth)).toBeGreaterThan(0)
-		await expect(page.locator('.card-infobox .card-desc .desc-body')).not.toHaveText(baseDescription)
-		await expect(page.locator('.card-infobox .card-desc .desc-body')).not.toContainText(/[{}]|undefined|NaN/)
+		await expect(page.locator('.card-infobox .card-thumb .desc-body')).not.toHaveText(baseDescription)
+		await expect(page.locator('.card-infobox .card-thumb .desc-body')).not.toContainText(/[{}]|undefined|NaN/)
 		modHead = await head(page, 'notes')
 		expect(modHead.id).not.toBe(baseHead.id)
 		expect(modHead.revision.id).not.toBe(baseHead.revision.id)
