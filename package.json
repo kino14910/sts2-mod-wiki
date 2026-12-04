@@ -22,7 +22,7 @@
 		"test:import": "python -m unittest discover -s scripts/mod-extract -p test_*.py",
 		"data:audit-vanilla": "python scripts/mod-extract/audit_vanilla.py",
 		"db:seed-sql": "node scripts/gen-wiki-seed-sql.mjs",
-		"card-seed:refresh": "node --experimental-transform-types scripts/refresh-card-seeds.mjs",
+		"card-seed:refresh": "node --experimental-strip-types scripts/refresh-card-seeds.mjs",
 		"mod-wiki:scan": "node --experimental-strip-types scripts/mod-wiki/scan.mjs",
 		"mod-wiki:sync": "node --experimental-strip-types scripts/mod-wiki/sync.mjs"
 	},

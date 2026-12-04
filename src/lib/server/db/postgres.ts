@@ -84,11 +84,16 @@ async function executeQuery<T>(
 }
 
 class PostgresStatement<T = unknown> implements WikiStatement<T> {
-	constructor(
-		private readonly pool: Queryable,
-		readonly sql: string,
-		readonly params: SqlValue[]
-	) {}
+	/* 不用 TS 参数属性：`node --experimental-strip-types` 只做类型擦除，参数属性需要真正的语法转换 */
+	private readonly pool: Queryable
+	readonly sql: string
+	readonly params: SqlValue[]
+
+	constructor(pool: Queryable, sql: string, params: SqlValue[]) {
+		this.pool = pool
+		this.sql = sql
+		this.params = params
+	}
 
 	bind(...values: SqlValue[]): WikiStatement<T> {
 		return new PostgresStatement<T>(this.pool, this.sql, [...this.params, ...values])

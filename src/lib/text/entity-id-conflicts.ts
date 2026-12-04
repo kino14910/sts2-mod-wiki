@@ -6,10 +6,14 @@ export interface CrossModEntityIdConflict {
 }
 
 export class EntityIdConflictError extends Error {
-	constructor(readonly conflicts: CrossModEntityIdConflict[]) {
+	/* 不用 TS 参数属性：`node --experimental-strip-types` 只做类型擦除 */
+	readonly conflicts: CrossModEntityIdConflict[]
+
+	constructor(conflicts: CrossModEntityIdConflict[]) {
 		super(`Cross-Mod entity ID conflicts: ${conflicts.map(({ key, modIds }) => `${key} [${modIds.join(', ')}]`).join('; ')}. `
 			+ 'Public URLs and community history use type:id without a Mod namespace. '
 			+ 'Rename the conflicting IDs or migrate URLs and history before publishing this catalog.')
+		this.conflicts = conflicts
 		this.name = 'EntityIdConflictError'
 	}
 }

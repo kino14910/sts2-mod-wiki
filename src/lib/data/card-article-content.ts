@@ -27,14 +27,14 @@ export const BASH_SECTIONS = {
 export const BASH_CARD_CONTENT: ArticleContent = {
 	lang: 'en',
 	intro: [],
-	introMarkdown: overview,
+	introMarkdown: BASH_SECTIONS.overview,
 	sections: [
-		{ key: 'obtaining', id: 'Obtaining_Bash', title: 'Obtaining Bash', level: 2, blocks: [], markdown: obtaining },
-		{ key: 'interactions', id: 'Interactions', title: 'Interactions', level: 2, blocks: [], markdown: interactions },
-		{ key: 'synergies', id: 'Synergies', title: 'Synergies', level: 3, blocks: [], markdown: synergies },
-		{ key: 'relics', id: 'Relics', title: 'Relics', level: 4, blocks: [], markdown: relics },
-		{ key: 'notes', id: 'Notes', title: 'Notes', level: 2, blocks: [], markdown: notes },
-		{ key: 'history', id: 'Update_History', title: 'Update History', level: 2, blocks: [], markdown: history }
+		{ key: 'obtaining', id: 'Obtaining_Bash', title: 'Obtaining Bash', level: 2, blocks: [], markdown: BASH_SECTIONS.obtaining },
+		{ key: 'interactions', id: 'Interactions', title: 'Interactions', level: 2, blocks: [], markdown: BASH_SECTIONS.interactions },
+		{ key: 'synergies', id: 'Synergies', title: 'Synergies', level: 3, blocks: [], markdown: BASH_SECTIONS.synergies },
+		{ key: 'relics', id: 'Relics', title: 'Relics', level: 4, blocks: [], markdown: BASH_SECTIONS.relics },
+		{ key: 'notes', id: 'Notes', title: 'Notes', level: 2, blocks: [], markdown: BASH_SECTIONS.notes },
+		{ key: 'history', id: 'Update_History', title: 'Update History', level: 2, blocks: [], markdown: BASH_SECTIONS.history }
 	]
 }
 

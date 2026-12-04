@@ -363,9 +363,10 @@ svg {
 }
 
 /* Wiki 悬浮卡片 tooltip（WikiSources 列表项与内联 WikiEntity 链接共用） */
+/* 由 portal 挂到 body，脱离祖先的 contain / overflow / 层叠上下文，所以这里的定位与层级是全局有效的 */
 .custom-tooltip {
 	position: fixed;
-	z-index: 1000;
+	z-index: 300;
 	max-width: 420px;
 	padding: 8px;
 	border: 3px solid #344d4d;
@@ -386,7 +387,16 @@ svg {
 .tooltip-header {
 	display: flex;
 	align-items: center;
+	gap: 8px;
 	padding-bottom: 5px;
+}
+
+/* 能力 / 遗物的悬浮提示把图标放在标题左侧，和 wiki 的 keyword tooltip 一致 */
+.tooltip-icon {
+	flex: none;
+	width: 30px;
+	height: 30px;
+	object-fit: contain;
 }
 
 .tooltip-header-labels {

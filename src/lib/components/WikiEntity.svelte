@@ -5,7 +5,7 @@
 	import { findGameEntity, type ScopedEntityRef } from "#lib/data/entities";
 	import { resolvePowerReference } from "#lib/data/power-references";
 	import { getLocale } from "#lib/paraglide/runtime";
-	import HoverTooltip from "#lib/components/HoverTooltip.svelte";
+	import Trigger from "#lib/components/Trigger.svelte";
 	import EntityTooltip from "#lib/components/EntityTooltip.svelte";
 	import WikiIcon from "#lib/components/WikiIcon.svelte";
 	import { cardWikiHref, type WikiEntry } from "#lib/data/power-wiki";
@@ -66,13 +66,6 @@
 	);
 	let useEntityTip = $derived(isEntityKind && (!locale || locale === getLocale()));
 
-	let hovered = $state(false);
-	let tipX = $state(0);
-	let tipY = $state(0);
-	let tipEl: HTMLElement | undefined = $state();
-	let triggerEl: HTMLElement | undefined = $state();
-	let timer: ReturnType<typeof setTimeout> | undefined;
-
 	let iconInfo = $derived.by(
 		(): {
 			kind: "power" | "relic" | "card" | "potion";
@@ -109,71 +102,6 @@
 
 	let showIcon = $derived(!!iconInfo.src || !!iconLabel);
 	let current = $derived(isSelfLink(page.url.pathname, link));
-
-	function registerTip(element: HTMLElement) {
-		tipEl = element;
-		return () => {
-			if (tipEl === element) tipEl = undefined;
-		};
-	}
-
-	function registerTrigger(element: HTMLElement) {
-		triggerEl = element;
-		return () => {
-			if (triggerEl === element) triggerEl = undefined;
-		};
-	}
-
-	function placeAt(x: number, y: number) {
-		const rect = tipEl?.getBoundingClientRect();
-		const width = rect?.width || 420;
-		const height = rect?.height || 160;
-		tipX = Math.max(
-			8,
-			Math.min(x + 15, window.innerWidth - width - 8),
-		);
-		tipY = Math.max(
-			8,
-			Math.min(y + 15, window.innerHeight - height - 8),
-		);
-	}
-
-	function enter(event: MouseEvent) {
-		if (!tip) return;
-		clearTimeout(timer);
-		timer = setTimeout(() => {
-			hovered = true;
-			placeAt(event.clientX, event.clientY);
-		}, 100);
-	}
-
-	function move(event: MouseEvent) {
-		if (hovered) placeAt(event.clientX, event.clientY);
-	}
-
-	function focus() {
-		if (!tip) return;
-		const rect = triggerEl?.getBoundingClientRect();
-		if (!rect) return;
-		clearTimeout(timer);
-		hovered = true;
-		placeAt(rect.left, rect.bottom);
-	}
-
-	function touch(event: TouchEvent) {
-		if (!tip) return;
-		const point = event.touches[0];
-		if (!point) return;
-		hovered = true;
-		placeAt(point.clientX, point.clientY);
-		clearTimeout(timer);
-		timer = setTimeout(leave, 2500);
-	}
-
-	function leave() {
-		clearTimeout(timer);
-		hovered = false;
-	}
 </script>
 
 {#snippet content()}{#if showIcon}<WikiIcon
@@ -181,37 +109,14 @@
 			label={iconLabel}
 		/>{/if}{#if children}{@render children()}{:else}{label}{/if}{/snippet}
 
-{#if link && !current}<a
-		class="wiki-card-link text-[#85d2e4] hover:underline [text-underline-thickness:1px] underline-offset-2"
-		href={link}
-		{@attach registerTrigger}
-		onmouseenter={enter}
-		onmousemove={move}
-		onmouseleave={leave}
-		onfocus={focus}
-		onblur={leave}
-		ontouchstart={touch}>{@render content()}</a
-	>
-{:else}
-	<!-- svelte-ignore a11y_no_noninteractive_tabindex (A tooltip-only term must be reachable by keyboard.) -->
-	<span
-		class="wiki-card-link wiki-term"
-		role="note"
-		tabindex={tip ? 0 : undefined}
-		aria-current={current ? "page" : undefined}
-		{@attach registerTrigger}
-		onmouseenter={enter}
-		onmousemove={move}
-		onmouseleave={leave}
-		onfocus={focus}
-		onblur={leave}
-		ontouchstart={touch}>{@render content()}</span
-	>
-{/if}{#snippet entityTip()}{#if entity}<EntityTooltip {entity} />{/if}{/snippet}<HoverTooltip
-	show={hovered && (useEntityTip || !!tip)}
-	html={useEntityTip ? "" : tip}
-	x={tipX}
-	y={tipY}
-	{registerTip}
-	content={useEntityTip ? entityTip : undefined}
+{#snippet entityTip()}{#if entity}<EntityTooltip {entity} />{/if}{/snippet}
+
+<Trigger
+	href={link}
+	current={current}
+	tipHtml={useEntityTip ? "" : tip}
+	tipContent={useEntityTip ? entityTip : undefined}
+	linkClass="wiki-card-link text-[#85d2e4] hover:underline [text-underline-thickness:1px] underline-offset-2"
+	termClass="wiki-card-link wiki-term"
+	children={content}
 />

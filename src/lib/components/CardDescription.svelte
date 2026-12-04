@@ -54,11 +54,6 @@
 		vertical-align: -0.15em;
 	}
 
-	.card-desc :global(.custom-tooltip) {
-		width: max-content;
-		max-width: 16dvw;
-	}
-
 	@media (max-width: 640px) {
 		.card-desc {
 			font-size: 1rem;

@@ -30,6 +30,7 @@ project.inlang/cache/
 
 static/mods
 .workbuddy
+.workbuddy-ai
 
 # Reproducible build imports (raw DLL/PCK stay outside the repository)
 .cache/

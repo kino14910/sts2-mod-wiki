@@ -6,6 +6,7 @@ import { cardTextToWiki } from '#lib/text/card-wiki-text'
 import { collectionTextToPlain, resolveCollectionText } from '#lib/text/collection-text'
 import { localizeEntity } from './localize'
 import { type ScopedEntityRef } from './entities'
+import { resolveIconSrc } from './icon-registry'
 
 /**
  * Power wiki pages only declare which game entities they link to. The links live in
@@ -177,13 +178,16 @@ function escapeHtml(value: string) {
 }
 
 /** Build a hover tooltip from localized text; no scraped or hardcoded HTML. */
-function entryTooltip(name: string, description: string) {
+function entryTooltip(name: string, description: string, icon?: string | null) {
 	const lines = description
 		.split('\n')
 		.filter(Boolean)
 		.map((line) => `<div>${escapeHtml(line)}</div>`)
 		.join('')
-	return `<div class="tooltip tooltip-text" style="margin:5px"><div class="tooltip-header"><span class="tooltip-title">${escapeHtml(name)}</span></div><div class="tooltip-text">${lines}</div></div>`
+	const iconPart = icon
+		? `<img class="tooltip-icon" src="${escapeHtml(icon)}" alt="" loading="lazy" decoding="async">`
+		: ''
+	return `<div class="tooltip tooltip-text" style="margin:5px"><div class="tooltip-header">${iconPart}<span class="tooltip-title">${escapeHtml(name)}</span></div><div class="tooltip-text">${lines}</div></div>`
 }
 
 /** Resolve one reference into a localized, linkable wiki entry. */
@@ -212,9 +216,13 @@ export function resolvePowerReference(
 		if (variant !== key) name = locale === 'zhs' ? `${name}（${variant}）` : `${name} (${variant})`
 	}
 	const resolvedRef = { type: entity.kind, id: entity.data.id, modId: entity.data.mod ?? 'sts2' }
+	/* 能力悬浮提示的图标放标题左侧；卡牌 / 遗物走 EntityTooltip，不需要这里再塞图 */
+	const icon = entity.kind === 'power' || entity.kind === 'keyword'
+		? resolveIconSrc({ kind: 'entity', ref: resolvedRef, name })
+		: null
 	return {
 		id: entity.data.id, modId: entity.data.mod ?? 'sts2', name, description, wikiText,
-		tooltip: entryTooltip(name, description),
+		tooltip: entryTooltip(name, description, icon),
 		kind: entity.kind === 'keyword' ? 'power' : entity.kind,
 		href: entityHref(resolvedRef)
 	}

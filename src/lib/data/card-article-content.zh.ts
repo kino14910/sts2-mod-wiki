@@ -23,14 +23,14 @@ export const BASH_SECTIONS_ZH = {
 export const BASH_CARD_CONTENT_ZH: ArticleContent = {
 	lang: 'zh-Hans',
 	intro: [],
-	introMarkdown: overview,
+	introMarkdown: BASH_SECTIONS_ZH.overview,
 	sections: [
-		{ key: 'obtaining', id: 'Obtaining_Bash', title: '获取痛击', level: 2, blocks: [], markdown: obtaining },
-		{ key: 'interactions', id: 'Interactions', title: '交互', level: 2, blocks: [], markdown: interactions },
-		{ key: 'synergies', id: 'Synergies', title: '协同', level: 3, blocks: [], markdown: synergies },
-		{ key: 'relics', id: 'Relics', title: '遗物', level: 4, blocks: [], markdown: relics },
-		{ key: 'notes', id: 'Notes', title: '备注', level: 2, blocks: [], markdown: notes },
-		{ key: 'history', id: 'Update_History', title: '更新历史', level: 2, blocks: [], markdown: history }
+		{ key: 'obtaining', id: 'Obtaining_Bash', title: '获取痛击', level: 2, blocks: [], markdown: BASH_SECTIONS_ZH.obtaining },
+		{ key: 'interactions', id: 'Interactions', title: '交互', level: 2, blocks: [], markdown: BASH_SECTIONS_ZH.interactions },
+		{ key: 'synergies', id: 'Synergies', title: '协同', level: 3, blocks: [], markdown: BASH_SECTIONS_ZH.synergies },
+		{ key: 'relics', id: 'Relics', title: '遗物', level: 4, blocks: [], markdown: BASH_SECTIONS_ZH.relics },
+		{ key: 'notes', id: 'Notes', title: '备注', level: 2, blocks: [], markdown: BASH_SECTIONS_ZH.notes },
+		{ key: 'history', id: 'Update_History', title: '更新历史', level: 2, blocks: [], markdown: BASH_SECTIONS_ZH.history }
 	]
 }
 
