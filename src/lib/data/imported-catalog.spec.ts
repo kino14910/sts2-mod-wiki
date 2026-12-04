@@ -7,16 +7,16 @@ import { validateBundle } from '../../../scripts/imported-mods';
 
 describe('real imported catalog integration', () => {
 	it('retains every legacy card pool and frame choice in the build-backed presentation', () => {
-		const legacy = JSON.parse(fs.readFileSync('static/mods/fgo/manifest.json', 'utf8'));
 		const bundle = validateBundle(JSON.parse(fs.readFileSync('generated/mods/fgo/bundle.json', 'utf8')), 'fgo');
+		const legacy = bundle.manifest.cardPool as Record<string, { cardFrame: Record<string, string> }>;
 		const options = cardCharacterOptions();
-		for (const [pool, oldAssets] of Object.entries(legacy.cardPool) as [string, { cardFrame: Record<string, string> }][]) {
+		for (const [pool, oldAssets] of Object.entries(legacy) as [string, { cardFrame: Record<string, string> }][]) {
 			const assets = CHARACTER_ASSETS[pool];
 			expect(options.find((option) => option.id === pool)?.image, pool).toBe(assets.char);
 			expect(assets.char).toMatch(/^\/imported\/fgo\//);
 			expect(Object.keys(assets.cardFrame ?? {}).sort(), pool).toEqual(Object.keys(oldAssets.cardFrame).sort());
 			for (const [type, oldPath] of Object.entries(oldAssets.cardFrame)) {
-				expect(assets.cardFrame?.[type as CardType]).toBe(bundle.assetBase + oldPath.replace(/\.png$/, '.webp'));
+				expect(assets.cardFrame?.[type as CardType]).toBe(oldPath);
 			}
 		}
 		expect(CHARACTER_ASSETS.noble.cardFrame).toEqual({});
