@@ -9,6 +9,7 @@ import {
 	modPageKey,
 	parseEntityKey,
 	parseModPageKey,
+	refFromEntityHref,
 	wikiPageKey
 } from './entities'
 
@@ -62,6 +63,32 @@ describe('entity identity', () => {
 		expect(isValidEntityRef({ type: 'card', id: 'Abrasive' })).toBe(true)
 		expect(isValidEntityRef({ type: 'card', id: '' })).toBe(false)
 		expect(isValidEntityRef({ type: 'nope' as 'card', id: 'Abrasive' })).toBe(false)
+	})
+})
+
+describe('refFromEntityHref', () => {
+	it('resolves path-based entity links', () => {
+		expect(refFromEntityHref('/cards/fgo%3AShared')).toEqual({ type: 'card', id: 'fgo:Shared' })
+		expect(refFromEntityHref('/relic/BurningBlood')).toEqual({ type: 'relic', id: 'BurningBlood' })
+		expect(refFromEntityHref('/power/VulnerablePower')).toEqual({
+			type: 'power',
+			id: 'VulnerablePower'
+		})
+	})
+
+	it('resolves fragment-based entity links', () => {
+		expect(refFromEntityHref('/potions#potion-BloodPotion')).toEqual({
+			type: 'potion',
+			id: 'BloodPotion'
+		})
+		expect(refFromEntityHref('/keywords#Vulnerable')).toEqual({ type: 'keyword', id: 'Vulnerable' })
+	})
+
+	it('ignores non-entity and malformed links', () => {
+		expect(refFromEntityHref('/cards')).toBeNull()
+		expect(refFromEntityHref('/cards?color=ironclad')).toBeNull()
+		expect(refFromEntityHref('/cards/%E0%A4%A')).toBeNull()
+		expect(refFromEntityHref(null)).toBeNull()
 	})
 })
 
