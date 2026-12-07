@@ -16,7 +16,6 @@ CREATE TABLE IF NOT EXISTS users (
 	created_at text NOT NULL DEFAULT wiki_now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users(email) WHERE email IS NOT NULL;
--- Existing databases were created before accounts carried an optional nickname.
 ALTER TABLE users ADD COLUMN IF NOT EXISTS nickname text;
 UPDATE users SET nickname = username WHERE nickname IS NULL;
 
@@ -43,51 +42,73 @@ CREATE UNIQUE INDEX IF NOT EXISTS uq_wiki_pages_mod_slug ON wiki_pages(mod_id, s
 	WHERE page_type = 'mod' AND mod_id IS NOT NULL;
 CREATE INDEX IF NOT EXISTS idx_wiki_pages_mod ON wiki_pages(mod_id, page_type);
 
-CREATE TABLE IF NOT EXISTS wiki_revisions (
-	id text PRIMARY KEY,
-	section_id text NOT NULL,
-	revision_no integer NOT NULL,
-	parent_revision_id text,
-	content text NOT NULL,
-	summary text NOT NULL DEFAULT '',
-	editor_id text REFERENCES users(id) ON DELETE SET NULL,
-	source_type text NOT NULL DEFAULT 'community' CHECK (source_type IN ('mod_seed', 'mod_update', 'community', 'moderation', 'rollback')),
-	source_reference text,
-	created_at text NOT NULL DEFAULT wiki_now(),
-	UNIQUE (section_id, revision_no)
-);
-
 CREATE TABLE IF NOT EXISTS wiki_sections (
 	id text PRIMARY KEY,
 	page_id text NOT NULL REFERENCES wiki_pages(id) ON DELETE RESTRICT,
 	section_key text NOT NULL,
 	content_type text NOT NULL DEFAULT 'markdown' CHECK (content_type IN ('markdown', 'table', 'structured')),
 	sort_order integer NOT NULL DEFAULT 0,
-	current_revision_id text,
-	version integer NOT NULL DEFAULT 0,
+	heading_level integer NOT NULL DEFAULT 2 CHECK (heading_level BETWEEN 2 AND 4),
+	created_at text NOT NULL DEFAULT wiki_now(),
 	updated_at text NOT NULL DEFAULT wiki_now(),
 	UNIQUE (page_id, section_key)
 );
+CREATE INDEX IF NOT EXISTS idx_wiki_sections_page_order ON wiki_sections(page_id, sort_order);
+
+CREATE TABLE IF NOT EXISTS wiki_section_translations (
+	id text PRIMARY KEY,
+	section_id text NOT NULL REFERENCES wiki_sections(id) ON DELETE RESTRICT,
+	locale text NOT NULL CHECK (locale IN ('eng', 'zhs')),
+	title text NOT NULL DEFAULT '',
+	content text NOT NULL DEFAULT '',
+	status text NOT NULL DEFAULT 'draft' CHECK (status IN ('draft', 'published')),
+	current_revision_id text,
+	version integer NOT NULL DEFAULT 0,
+	created_at text NOT NULL DEFAULT wiki_now(),
+	updated_at text NOT NULL DEFAULT wiki_now(),
+	UNIQUE (section_id, locale)
+);
+CREATE INDEX IF NOT EXISTS idx_wiki_translations_section ON wiki_section_translations(section_id, locale);
+CREATE INDEX IF NOT EXISTS idx_wiki_translations_locale ON wiki_section_translations(locale, status);
+
+CREATE TABLE IF NOT EXISTS wiki_revisions (
+	id text PRIMARY KEY,
+	translation_id text NOT NULL REFERENCES wiki_section_translations(id) ON DELETE RESTRICT,
+	revision_no integer NOT NULL,
+	parent_revision_id text REFERENCES wiki_revisions(id) ON DELETE RESTRICT,
+	title text NOT NULL DEFAULT '',
+	content text NOT NULL,
+	summary text NOT NULL DEFAULT '',
+	editor_id text REFERENCES users(id) ON DELETE SET NULL,
+	source_type text NOT NULL DEFAULT 'community' CHECK (source_type IN ('mod_seed', 'mod_update', 'community', 'moderation', 'rollback')),
+	source_reference text,
+	created_at text NOT NULL DEFAULT wiki_now(),
+	UNIQUE (translation_id, revision_no)
+);
 DO $$
 BEGIN
-	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wiki_revisions_section') THEN
-		ALTER TABLE wiki_revisions ADD CONSTRAINT fk_wiki_revisions_section
-			FOREIGN KEY (section_id) REFERENCES wiki_sections(id) ON DELETE RESTRICT;
-	END IF;
-	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wiki_sections_current_revision') THEN
-		ALTER TABLE wiki_sections ADD CONSTRAINT fk_wiki_sections_current_revision
+	IF NOT EXISTS (SELECT 1 FROM pg_constraint WHERE conname = 'fk_wiki_translations_current_revision') THEN
+		ALTER TABLE wiki_section_translations ADD CONSTRAINT fk_wiki_translations_current_revision
 			FOREIGN KEY (current_revision_id) REFERENCES wiki_revisions(id) ON DELETE RESTRICT;
 	END IF;
 END;
 $$;
-CREATE INDEX IF NOT EXISTS idx_wiki_sections_page_order ON wiki_sections(page_id, sort_order);
-CREATE INDEX IF NOT EXISTS idx_wiki_revisions_section_no ON wiki_revisions(section_id, revision_no);
-CREATE INDEX IF NOT EXISTS idx_wiki_revisions_section_created ON wiki_revisions(section_id, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_wiki_revisions_source_type ON wiki_revisions(source_type, created_at);
+
+-- Legacy databases still carry the section-level shape, so translation indexes are created only
+-- when the column exists; postgres/migrations/0001_section_translations.sql adds them afterwards.
+DO $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'wiki_revisions' AND column_name = 'translation_id') THEN
+		CREATE INDEX IF NOT EXISTS idx_wiki_revisions_translation_no ON wiki_revisions(translation_id, revision_no);
+		CREATE INDEX IF NOT EXISTS idx_wiki_revisions_translation_created ON wiki_revisions(translation_id, created_at DESC);
+	END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS wiki_section_sources (
 	id text PRIMARY KEY,
-	section_id text NOT NULL UNIQUE REFERENCES wiki_sections(id) ON DELETE RESTRICT,
+	translation_id text NOT NULL UNIQUE REFERENCES wiki_section_translations(id) ON DELETE RESTRICT,
 	source_type text NOT NULL DEFAULT 'mod' CHECK (source_type IN ('mod')),
 	source_path text NOT NULL UNIQUE,
 	source_hash text NOT NULL,
@@ -98,14 +119,21 @@ CREATE TABLE IF NOT EXISTS wiki_section_sources (
 	created_at text NOT NULL DEFAULT wiki_now(),
 	updated_at text NOT NULL DEFAULT wiki_now()
 );
-CREATE INDEX IF NOT EXISTS idx_wiki_section_sources_section ON wiki_section_sources(section_id);
 CREATE INDEX IF NOT EXISTS idx_wiki_section_sources_status ON wiki_section_sources(source_status);
+DO $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'wiki_section_sources' AND column_name = 'translation_id') THEN
+		CREATE INDEX IF NOT EXISTS idx_wiki_section_sources_translation ON wiki_section_sources(translation_id);
+	END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS wiki_edit_proposals (
 	id text PRIMARY KEY,
-	section_id text NOT NULL REFERENCES wiki_sections(id) ON DELETE RESTRICT,
+	translation_id text NOT NULL REFERENCES wiki_section_translations(id) ON DELETE RESTRICT,
 	base_revision_id text REFERENCES wiki_revisions(id) ON DELETE RESTRICT,
 	base_version integer NOT NULL,
+	proposed_title text NOT NULL DEFAULT '',
 	proposed_content text NOT NULL,
 	summary text NOT NULL DEFAULT '',
 	submitted_by text NOT NULL REFERENCES users(id) ON DELETE RESTRICT,
@@ -117,13 +145,19 @@ CREATE TABLE IF NOT EXISTS wiki_edit_proposals (
 	published_revision_id text REFERENCES wiki_revisions(id) ON DELETE RESTRICT
 );
 CREATE INDEX IF NOT EXISTS idx_wiki_proposals_status_created ON wiki_edit_proposals(status, created_at);
-CREATE INDEX IF NOT EXISTS idx_wiki_proposals_section_status ON wiki_edit_proposals(section_id, status);
 CREATE INDEX IF NOT EXISTS idx_wiki_proposals_submitted_by ON wiki_edit_proposals(submitted_by, status, created_at DESC);
+DO $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'wiki_edit_proposals' AND column_name = 'translation_id') THEN
+		CREATE INDEX IF NOT EXISTS idx_wiki_proposals_translation_status ON wiki_edit_proposals(translation_id, status);
+	END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS wiki_source_updates (
 	id text PRIMARY KEY,
 	source_id text NOT NULL REFERENCES wiki_section_sources(id) ON DELETE RESTRICT,
-	section_id text NOT NULL REFERENCES wiki_sections(id) ON DELETE RESTRICT,
+	translation_id text NOT NULL REFERENCES wiki_section_translations(id) ON DELETE RESTRICT,
 	base_content text NOT NULL,
 	current_content text NOT NULL,
 	incoming_content text NOT NULL,
@@ -140,6 +174,13 @@ CREATE TABLE IF NOT EXISTS wiki_source_updates (
 CREATE UNIQUE INDEX IF NOT EXISTS uq_wiki_source_updates_open ON wiki_source_updates(source_id, incoming_hash)
 	WHERE status IN ('pending', 'conflict');
 CREATE INDEX IF NOT EXISTS idx_wiki_source_updates_status_created ON wiki_source_updates(status, created_at);
+DO $$
+BEGIN
+	IF EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = 'public' AND table_name = 'wiki_source_updates' AND column_name = 'translation_id') THEN
+		CREATE INDEX IF NOT EXISTS idx_wiki_source_updates_translation ON wiki_source_updates(translation_id, status);
+	END IF;
+END;
+$$;
 
 CREATE TABLE IF NOT EXISTS comments (
 	id text PRIMARY KEY,
@@ -156,7 +197,6 @@ CREATE TABLE IF NOT EXISTS comments (
 	created_at text NOT NULL DEFAULT wiki_now(),
 	updated_at text NOT NULL DEFAULT wiki_now()
 );
--- Existing databases were created before comments carried account attribution.
 ALTER TABLE comments ADD COLUMN IF NOT EXISTS author_user_id text REFERENCES users(id) ON DELETE SET NULL;
 ALTER TABLE comments ADD COLUMN IF NOT EXISTS author_avatar_url text;
 CREATE INDEX IF NOT EXISTS idx_comments_author_user_created ON comments(author_user_id, created_at DESC);
@@ -164,10 +204,6 @@ CREATE INDEX IF NOT EXISTS idx_comments_target_created ON comments(target_type, 
 CREATE INDEX IF NOT EXISTS idx_comments_parent_created ON comments(parent_id, created_at);
 CREATE INDEX IF NOT EXISTS idx_comments_token_created ON comments(author_token_hash, created_at DESC);
 CREATE INDEX IF NOT EXISTS idx_comments_ip_created ON comments(author_ip_hash, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_comments_relic_target_created ON comments(target_type, target_id, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_comments_relic_parent_created ON comments(parent_id, created_at);
-CREATE INDEX IF NOT EXISTS idx_comments_relic_token_created ON comments(author_token_hash, created_at DESC);
-CREATE INDEX IF NOT EXISTS idx_comments_relic_ip_created ON comments(author_ip_hash, created_at DESC);
 
 DO $$
 BEGIN
@@ -185,7 +221,7 @@ CREATE TABLE IF NOT EXISTS comment_revisions (
 	status text NOT NULL,
 	created_at text NOT NULL DEFAULT wiki_now()
 );
-CREATE INDEX IF NOT EXISTS idx_comment_revisions_relic_comment ON comment_revisions(comment_id, created_at);
+CREATE INDEX IF NOT EXISTS idx_comment_revisions_comment ON comment_revisions(comment_id, created_at);
 
 CREATE TABLE IF NOT EXISTS wiki_comment_identity_archives (
 	comment_id text PRIMARY KEY REFERENCES comments(id) ON DELETE RESTRICT,
@@ -253,6 +289,11 @@ CREATE TABLE IF NOT EXISTS wiki_identity_data_epoch (
 );
 INSERT INTO wiki_identity_data_epoch (id, version) VALUES (1, 0)
 	ON CONFLICT (id) DO NOTHING;
+
+CREATE TABLE IF NOT EXISTS wiki_schema_migrations (
+	name text PRIMARY KEY,
+	applied_at text NOT NULL DEFAULT wiki_now()
+);
 
 CREATE TABLE IF NOT EXISTS auth_oauth_states (
 	id text PRIMARY KEY,
@@ -329,15 +370,9 @@ CREATE TRIGGER wiki_identity_mapping_insert AFTER INSERT ON wiki_identity_mappin
 DROP TRIGGER IF EXISTS wiki_identity_mapping_update ON wiki_identity_mappings;
 CREATE TRIGGER wiki_identity_mapping_update AFTER UPDATE ON wiki_identity_mappings
 	FOR EACH ROW EXECUTE FUNCTION wiki_bump_identity_data_epoch();
-DROP TRIGGER IF EXISTS wiki_identity_mapping_delete ON wiki_identity_mappings;
-CREATE TRIGGER wiki_identity_mapping_delete AFTER DELETE ON wiki_identity_mappings
-	FOR EACH ROW EXECUTE FUNCTION wiki_bump_identity_data_epoch();
 
 DROP TRIGGER IF EXISTS wiki_identity_archive_insert ON wiki_identity_archives;
 CREATE TRIGGER wiki_identity_archive_insert AFTER INSERT ON wiki_identity_archives
-	FOR EACH ROW EXECUTE FUNCTION wiki_bump_identity_data_epoch();
-DROP TRIGGER IF EXISTS wiki_identity_archive_delete ON wiki_identity_archives;
-CREATE TRIGGER wiki_identity_archive_delete AFTER DELETE ON wiki_identity_archives
 	FOR EACH ROW EXECUTE FUNCTION wiki_bump_identity_data_epoch();
 
 DROP TRIGGER IF EXISTS wiki_identity_comment_archive_insert ON wiki_comment_identity_archives;

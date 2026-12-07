@@ -4,6 +4,7 @@ import { fileURLToPath } from 'node:url'
 import { Client } from 'pg'
 
 const root = path.resolve(fileURLToPath(new URL('..', import.meta.url)))
+const migrationsDir = path.join(root, 'postgres/migrations')
 
 function loadEnvFile() {
 	const file = path.join(root, '.env')
@@ -14,15 +15,9 @@ function loadEnvFile() {
 	}
 }
 
-function toPostgresSeed(sql) {
-	return sql
-		.split('\n')
-		.map((line) => {
-			if (!/^\s*INSERT\s+OR\s+IGNORE\b/i.test(line)) return line
-			const insert = line.trimEnd().replace(/;?$/, '').replace(/^INSERT\s+OR\s+IGNORE\b/i, 'INSERT')
-			return `${insert} ON CONFLICT DO NOTHING;`
-		})
-		.join('\n')
+function migrationFiles() {
+	if (!fs.existsSync(migrationsDir)) return []
+	return fs.readdirSync(migrationsDir).filter((name) => name.endsWith('.sql')).sort()
 }
 
 loadEnvFile()
@@ -35,8 +30,19 @@ try {
 	await client.connect()
 	await client.query('BEGIN')
 	await client.query(fs.readFileSync(path.join(root, 'postgres/schema.sql'), 'utf8'))
-	const seed = path.join(root, 'migrations/0002_seed_wiki.sql')
-	if (fs.existsSync(seed)) await client.query(toPostgresSeed(fs.readFileSync(seed, 'utf8')))
+	await client.query(
+		`CREATE TABLE IF NOT EXISTS wiki_schema_migrations (
+			name text PRIMARY KEY,
+			applied_at text NOT NULL DEFAULT wiki_now()
+		)`
+	)
+	for (const name of migrationFiles()) {
+		const applied = await client.query('SELECT 1 FROM wiki_schema_migrations WHERE name = $1', [name])
+		if (applied.rowCount) continue
+		await client.query(fs.readFileSync(path.join(migrationsDir, name), 'utf8'))
+		await client.query('INSERT INTO wiki_schema_migrations (name) VALUES ($1) ON CONFLICT DO NOTHING', [name])
+		console.log(`applied ${name}`)
+	}
 	await client.query('COMMIT')
 	console.log('Postgres schema applied')
 } catch (error) {
