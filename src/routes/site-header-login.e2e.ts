@@ -4,7 +4,7 @@ import type { WikiViewer } from '#lib/wiki-collaboration'
 const anonymous = { session: null, permissions: [] } satisfies WikiViewer
 const avatarUrl = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="20" height="20"><rect width="20" height="20" fill="blue"/></svg>')}`
 const member = {
-	session: { userId: 'test-member', username: 'Wiki Tester', avatarUrl, role: 'user', status: 'active' },
+	session: { userId: 'test-member', username: 'wiki-tester', nickname: 'Wiki Tester', avatarUrl, role: 'user', status: 'active' },
 	permissions: []
 } satisfies WikiViewer
 
@@ -31,12 +31,12 @@ test('the anonymous layout can sign in and out even when the initial session GET
 	const header = page.getByRole('banner')
 	const panel = header.getByRole('region', { name: 'Community account', exact: true })
 	const signIn = header.getByRole('button', { name: 'Sign in', exact: true })
-	const account = header.getByRole('button', { name: member.session.username, exact: true })
+	const account = header.getByRole('button', { name: member.session.nickname, exact: true })
 	await expect(signIn).toBeVisible()
 	await expect(panel).toHaveCount(0)
 	await signIn.click()
-	const credentials = { email: 'wiki-tester@qq.com', password: 'test-password' }
-	await panel.getByLabel('QQ email', { exact: true }).fill(credentials.email)
+	const credentials = { identifier: 'wiki-tester', password: 'test-password' }
+	await panel.getByLabel('Username or email', { exact: true }).fill(credentials.identifier)
 	await panel.getByLabel('Password', { exact: true }).fill(credentials.password)
 	const [login] = await Promise.all([
 		page.waitForRequest(loginPath),
@@ -76,7 +76,7 @@ test('the header restores an existing session on mount without a sign-in notice'
 	await page.goto('/potions')
 
 	const header = page.getByRole('banner')
-	const account = header.getByRole('button', { name: member.session.username, exact: true })
+	const account = header.getByRole('button', { name: member.session.nickname, exact: true })
 	await expect(account).toBeVisible()
 	await expect(account.locator('img')).toHaveAttribute('src', avatarUrl)
 	await account.click()

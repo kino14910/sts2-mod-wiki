@@ -79,7 +79,7 @@
 			{#if session.avatarUrl}
 				<img src={session.avatarUrl} alt="" referrerpolicy="no-referrer" class="size-5 shrink-0 rounded-full object-cover" />
 			{/if}
-			{m.comments_signed_in_as({ name: session.username })}
+			{m.comments_signed_in_as({ name: session.nickname })}
 		</p>
 	{:else if !compact || authorName.trim().length === 0}
 		<label class="block text-[0.8rem] opacity-80">

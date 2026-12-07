@@ -128,12 +128,26 @@ test('registration requires a QQ email and creates an ordinary user', async ({ c
 	const suffix = randomUUID().slice(0, 8)
 	const registered = await context.request.post(`${baseURL}/api/auth/register`, {
 		headers: { origin: new URL(baseURL).origin },
-		data: { email: `reader-${suffix}@qq.com`, password: 'password123', username: `Reader ${suffix}` }
+		data: { email: `reader-${suffix}@qq.com`, password: 'password123', username: `Reader ${suffix}`, nickname: `Reader Nick ${suffix}` }
 	})
 	expect(registered.status()).toBe(201)
 	const body = await registered.json()
-	expect(body.session).toMatchObject({ username: `Reader ${suffix}`, role: 'user', status: 'active' })
+	expect(body.session).toMatchObject({ username: `Reader ${suffix}`, nickname: `Reader Nick ${suffix}`, role: 'user', status: 'active' })
 	expect(body.permissions).toContain('comment:create')
+
+	const fallback = await context.request.post(`${baseURL}/api/auth/register`, {
+		headers: { origin: new URL(baseURL).origin },
+		data: { email: `reader2-${suffix}@qq.com`, password: 'password123', username: `Reader2 ${suffix}` }
+	})
+	expect(fallback.status()).toBe(201)
+	expect((await fallback.json()).session).toMatchObject({ username: `Reader2 ${suffix}`, nickname: `Reader2 ${suffix}` })
+
+	const signedIn = await context.request.post(`${baseURL}/api/auth/login`, {
+		headers: { origin: new URL(baseURL).origin },
+		data: { identifier: `Reader ${suffix}`, password: 'password123' }
+	})
+	expect(signedIn.status()).toBe(200)
+	expect((await signedIn.json()).session).toMatchObject({ nickname: `Reader Nick ${suffix}` })
 })
 
 test('imported Fgo card loads decoded art and renders English and Chinese base and upgraded descriptions', async ({ page, context }) => {

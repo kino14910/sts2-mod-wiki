@@ -122,10 +122,10 @@
 
 		<div class="relative ml-auto min-w-0 max-w-40 shrink-0 max-[620px]:max-w-24" {@attach trackAccountArea}>
 			<button id="community-account" type="button" class="flex max-w-full items-center gap-1.5 whitespace-nowrap rounded border border-line px-2 py-1 text-xs text-link transition-colors duration-160 hover:border-line-strong hover:text-gold"
-				aria-label={session?.username ?? ui.signIn} aria-expanded={accountOpen} aria-controls={accountOpen ? 'community-account-panel' : undefined} onclick={() => (accountOpen = !accountOpen)}>
+				aria-label={session?.nickname ?? ui.signIn} aria-expanded={accountOpen} aria-controls={accountOpen ? 'community-account-panel' : undefined} onclick={() => (accountOpen = !accountOpen)}>
 				{#if session}
 					<SessionAvatar session={session} class="size-5" />
-					<span class="truncate">{session.username}</span>
+					<span class="truncate">{session.nickname}</span>
 				{:else}
 					{ui.signIn}
 				{/if}

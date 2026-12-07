@@ -15,15 +15,20 @@
 
 	let session = $derived(viewer.session)
 	let authMode = $state<'login' | 'register'>('login')
+	let identifier = $state('')
 	let email = $state('')
 	let password = $state('')
 	let username = $state('')
+	let nickname = $state('')
 	let authBusy = $state(false)
 	let authError = $state('')
 	let authNotice = $state('')
 	let usernameOpen = $state(false)
 	let usernameBusy = $state(false)
 	let newUsername = $state('')
+	let nicknameOpen = $state(false)
+	let nicknameBusy = $state(false)
+	let newNickname = $state('')
 	let passwordOpen = $state(false)
 	let passwordBusy = $state(false)
 	let currentPassword = $state('')
@@ -49,10 +54,15 @@
 	}
 
 	function validateCredentials(registering: boolean) {
-		if (!isAllowedEmail(email)) { authError = ui.emailInvalid; return false }
+		if (registering && !isAllowedEmail(email)) { authError = ui.emailInvalid; return false }
+		if (!registering && identifier.trim().length === 0) { authError = ui.identifierInvalid; return false }
 		if (password.length < 8) { authError = ui.passwordShort; return false }
 		if (registering && (username.trim().length < 2 || username.trim().length > 32)) {
 			authError = ui.usernameInvalid
+			return false
+		}
+		if (registering && nickname.trim().length > 0 && (nickname.trim().length < 2 || nickname.trim().length > 32)) {
+			authError = ui.nicknameInvalid
 			return false
 		}
 		return true
@@ -67,8 +77,18 @@
 
 	function toggleUsernameForm() {
 		usernameOpen = !usernameOpen
+		nicknameOpen = false
 		passwordOpen = false
 		newUsername = session?.username ?? ''
+		authError = ''
+		authNotice = ''
+	}
+
+	function toggleNicknameForm() {
+		nicknameOpen = !nicknameOpen
+		usernameOpen = false
+		passwordOpen = false
+		newNickname = session?.nickname ?? ''
 		authError = ''
 		authNotice = ''
 	}
@@ -76,6 +96,7 @@
 	function togglePasswordForm() {
 		passwordOpen = !passwordOpen
 		usernameOpen = false
+		nicknameOpen = false
 		currentPassword = ''
 		newPassword = ''
 		confirmPassword = ''
@@ -107,11 +128,11 @@
 				authError = response.status === 409 ? ui.usernameTaken : await responseError(response)
 				return
 			}
-			const result = await response.json() as { username?: unknown }
-			if (typeof result.username !== 'string') { authError = ui.error; return }
+			const result = await response.json() as { username?: unknown; nickname?: unknown }
+			if (typeof result.username !== 'string' || typeof result.nickname !== 'string') { authError = ui.error; return }
 			onCommit({
 				...viewer,
-				session: session ? { ...session, username: result.username } : null
+				session: session ? { ...session, username: result.username, nickname: result.nickname } : null
 			})
 			usernameOpen = false
 			newUsername = ''
@@ -119,6 +140,38 @@
 			await refreshPermissions()
 		} catch { authError = ui.error }
 		finally { usernameBusy = false }
+	}
+
+	async function submitNicknameChange(event: SubmitEvent) {
+		event.preventDefault()
+		if (nicknameBusy) return
+		authError = ''
+		authNotice = ''
+		const next = newNickname.replace(/\s+/g, ' ').trim()
+		if (next.length < 2 || next.length > 32) { authError = ui.nicknameInvalid; return }
+		nicknameBusy = true
+		try {
+			const response = await fetch(resolve('/api/auth/nickname'), {
+				method: 'POST',
+				headers: { 'content-type': 'application/json' },
+				body: JSON.stringify({ nickname: next })
+			})
+			if (!response.ok) {
+				authError = await responseError(response)
+				return
+			}
+			const result = await response.json() as { nickname?: unknown }
+			if (typeof result.nickname !== 'string') { authError = ui.error; return }
+			onCommit({
+				...viewer,
+				session: session ? { ...session, nickname: result.nickname } : null
+			})
+			nicknameOpen = false
+			newNickname = ''
+			authNotice = ui.nicknameChanged
+			await refreshPermissions()
+		} catch { authError = ui.error }
+		finally { nicknameBusy = false }
 	}
 
 	async function submitPasswordChange(event: SubmitEvent) {
@@ -163,7 +216,9 @@
 			const response = await fetch(resolve(registering ? '/api/auth/register' : '/api/auth/login'), {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
-				body: JSON.stringify(registering ? { email, password, username } : { email, password })
+				body: JSON.stringify(registering
+					? { email, password, username, nickname }
+					: { identifier, password })
 			})
 			if (!response.ok) {
 				authError = await responseError(response, !registering)
@@ -179,6 +234,7 @@
 			authMode = 'login'
 			password = ''
 			username = ''
+			nickname = ''
 			// Return focus to the trigger if the focused form control is being removed.
 			if (form.contains(document.activeElement) || document.activeElement === document.body) {
 				focusAccountButton()
@@ -200,9 +256,11 @@
 				return
 			}
 			onCommit({ session: null, permissions: [] })
+			identifier = ''
 			email = ''
 			password = ''
 			username = ''
+			nickname = ''
 			if (await refreshPermissions()) onClose()
 		} catch { authError = ui.error }
 		finally { authBusy = false }
@@ -240,7 +298,7 @@
 		<div class="space-y-3">
 			<div class="flex items-center gap-2.5">
 				<SessionAvatar session={session} class="size-9 text-base" />
-				<p class="min-w-0 truncate font-display text-[1rem] font-semibold text-gold [text-shadow:2px_1px_0_rgba(0,0,0,0.45)]">{session.username}</p>
+				<p class="min-w-0 truncate font-display text-[1rem] font-semibold text-gold [text-shadow:2px_1px_0_rgba(0,0,0,0.45)]">{session.nickname}</p>
 			</div>
 			<div class="grid gap-1.5">
 				<button type="button" class={rowButtonClass} disabled={usernameBusy} aria-expanded={usernameOpen} onclick={toggleUsernameForm}>
@@ -249,11 +307,25 @@
 				</button>
 				{#if usernameOpen}
 					<form class="space-y-2 rounded border border-line bg-black/20 p-2.5" onsubmit={submitUsernameChange} aria-busy={usernameBusy}>
-						<label class="block text-xs text-ink-dim">{ui.username}<input class={inputClass} name="newUsername" bind:value={newUsername} required minlength="2" maxlength="32" autocomplete="nickname" /></label>
+						<label class="block text-xs text-ink-dim">{ui.username}<input class={inputClass} name="newUsername" bind:value={newUsername} required minlength="2" maxlength="32" autocomplete="username" /></label>
 						<p class="text-[0.68rem] text-muted">{ui.usernameHint}</p>
 						<div class="flex items-center gap-3">
 							<button type="submit" class={submitClass} disabled={usernameBusy}>{ui.changeUsername}</button>
 							<button type="button" class="text-xs text-link transition-colors duration-160 hover:text-gold" onclick={toggleUsernameForm}>{ui.cancel}</button>
+						</div>
+					</form>
+				{/if}
+				<button type="button" class={rowButtonClass} disabled={nicknameBusy} aria-expanded={nicknameOpen} onclick={toggleNicknameForm}>
+					{ui.changeNickname}
+					<span aria-hidden="true" class="font-mono text-xs text-muted">{nicknameOpen ? '−' : '+'}</span>
+				</button>
+				{#if nicknameOpen}
+					<form class="space-y-2 rounded border border-line bg-black/20 p-2.5" onsubmit={submitNicknameChange} aria-busy={nicknameBusy}>
+						<label class="block text-xs text-ink-dim">{ui.nickname}<input class={inputClass} name="newNickname" bind:value={newNickname} required minlength="2" maxlength="32" autocomplete="nickname" /></label>
+						<p class="text-[0.68rem] text-muted">{ui.nicknameHint}</p>
+						<div class="flex items-center gap-3">
+							<button type="submit" class={submitClass} disabled={nicknameBusy}>{ui.changeNickname}</button>
+							<button type="button" class="text-xs text-link transition-colors duration-160 hover:text-gold" onclick={toggleNicknameForm}>{ui.cancel}</button>
 						</div>
 					</form>
 				{/if}
@@ -276,7 +348,7 @@
 			<button
 				type="button"
 				class="w-full rounded border border-red/35 bg-red/10 px-2.5 py-1.5 text-[0.8rem] text-red transition-colors duration-160 hover:bg-red/20 disabled:opacity-45"
-				disabled={authBusy || passwordBusy || usernameBusy}
+				disabled={authBusy || passwordBusy || usernameBusy || nicknameBusy}
 				onclick={signOut}
 			>
 				{ui.signOut}
@@ -286,14 +358,20 @@
 		<form class="space-y-2.5" onsubmit={submitCredentials} aria-busy={authBusy}>
 			{#if authMode === 'register'}
 				<div>
-					<label class="block text-xs text-ink-dim">{ui.username}<input class={inputClass} name="username" bind:value={username} required minlength="2" maxlength="32" autocomplete="nickname" /></label>
+					<label class="block text-xs text-ink-dim">{ui.username}<input class={inputClass} name="username" bind:value={username} required minlength="2" maxlength="32" autocomplete="username" /></label>
 					<p class="mt-1 text-[0.68rem] text-muted">{ui.usernameHint}</p>
 				</div>
+				<div>
+					<label class="block text-xs text-ink-dim">{ui.nickname}<input class={inputClass} name="nickname" bind:value={nickname} minlength="2" maxlength="32" autocomplete="nickname" /></label>
+					<p class="mt-1 text-[0.68rem] text-muted">{ui.nicknameHint}</p>
+				</div>
+				<div>
+					<label class="block text-xs text-ink-dim">{ui.qqEmail}<input class={inputClass} name="email" type="email" bind:value={email} required maxlength="64" pattern="[^@\s]+@[qQ][qQ]\.com" title={ui.emailHint} autocomplete="email" /></label>
+					<p class="mt-1 text-[0.68rem] text-muted">{ui.emailHint}</p>
+				</div>
+			{:else}
+				<label class="block text-xs text-ink-dim">{ui.identifier}<input class={inputClass} name="identifier" bind:value={identifier} required maxlength="64" autocomplete="username" /></label>
 			{/if}
-			<div>
-				<label class="block text-xs text-ink-dim">{ui.qqEmail}<input class={inputClass} name="email" type="email" bind:value={email} required maxlength="64" pattern="[^@\s]+@[qQ][qQ]\.com" title={ui.emailHint} autocomplete="email" /></label>
-				<p class="mt-1 text-[0.68rem] text-muted">{ui.emailHint}</p>
-			</div>
 			<label class="block text-xs text-ink-dim">{ui.password}<input class={inputClass} name="password" type="password" bind:value={password} required minlength="8" maxlength="128" autocomplete={authMode === 'login' ? 'current-password' : 'new-password'} /></label>
 			<button type="submit" class="{submitClass} w-full" disabled={authBusy}>{authMode === 'login' ? ui.signIn : ui.register}</button>
 		</form>

@@ -22,7 +22,7 @@ describe('anonymous comments with actual SQL and history', () => {
 	it('stores the author account and avatar for signed-in comments', async () => {
 		const c = setup()
 		const viewer = {
-			userId: 'u-member', username: 'Member',
+			userId: 'u-member', nickname: 'Member',
 			avatarUrl: 'https://q.qlogo.cn/headimg_dl?dst_uin=10001&spec=640&img_type=webp'
 		}
 		const comment = await createComment(c.store, { ...input, authorName: 'Impostor', viewer })

@@ -6,6 +6,7 @@ export function publicSession(session: AuthSession | null): WikiViewer['session'
 	return {
 		userId: session.userId,
 		username: session.username,
+		nickname: session.nickname,
 		avatarUrl: session.avatarUrl,
 		role: session.role,
 		status: session.status

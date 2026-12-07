@@ -180,11 +180,11 @@ describe('comment creation and listing', () => {
 		expect(comment.createdAt).toBe(comment.updatedAt)
 	})
 
-	it('attributes signed-in comments to the account and its avatar', async () => {
+	it('attributes signed-in comments to the account nickname and its avatar', async () => {
 		const { store } = memoryStore()
 		const viewer = {
 			userId: 'user:alice@qq.com',
-			username: 'Alice',
+			nickname: 'Alice',
 			avatarUrl: 'https://q.qlogo.cn/headimg_dl?dst_uin=123&spec=640&img_type=webp'
 		}
 		const comment = await createComment(store, baseInput({ authorName: 'Impostor', viewer }))

@@ -8,6 +8,7 @@ CREATE TABLE IF NOT EXISTS users (
 	id text PRIMARY KEY,
 	auth_subject text NOT NULL UNIQUE,
 	username text NOT NULL UNIQUE,
+	nickname text,
 	email text,
 	password_hash text,
 	role text NOT NULL DEFAULT 'member' CHECK (role IN ('member', 'trusted', 'moderator', 'admin')),
@@ -15,6 +16,9 @@ CREATE TABLE IF NOT EXISTS users (
 	created_at text NOT NULL DEFAULT wiki_now()
 );
 CREATE UNIQUE INDEX IF NOT EXISTS uq_users_email ON users(email) WHERE email IS NOT NULL;
+-- Existing databases were created before accounts carried an optional nickname.
+ALTER TABLE users ADD COLUMN IF NOT EXISTS nickname text;
+UPDATE users SET nickname = username WHERE nickname IS NULL;
 
 CREATE TABLE IF NOT EXISTS wiki_pages (
 	id text PRIMARY KEY,

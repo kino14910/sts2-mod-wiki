@@ -60,7 +60,7 @@ export const POST: RequestHandler = async ({ request, locals }) => {
 			ip: clientIp(request),
 			viewer: locals.session && {
 				userId: locals.session.userId,
-				username: locals.session.username,
+				nickname: locals.session.nickname,
 				avatarUrl: locals.session.avatarUrl
 			}
 		})

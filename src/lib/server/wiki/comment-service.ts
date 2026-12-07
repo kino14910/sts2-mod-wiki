@@ -121,8 +121,8 @@ function canModify(row: CommentRow, tokenHash: string | null, userId: string | n
 }
 
 /** Signed-in comments take their public identity from the account, never from the request body. */
-function accountAuthorName(username: string): string {
-	const name = username.replace(/\s+/g, ' ').trim()
+function accountAuthorName(nickname: string): string {
+	const name = nickname.replace(/\s+/g, ' ').trim()
 	return (name || 'Anonymous').slice(0, MAX_COMMENT_AUTHOR_NAME_LENGTH)
 }
 
@@ -182,7 +182,7 @@ export async function listComments(
 
 export interface CommentViewer {
 	userId: string
-	username: string
+	nickname: string
 	avatarUrl: string | null
 }
 
@@ -210,7 +210,7 @@ export async function createComment(
 	const content = normalizeCommentContent(input.content)
 	const viewer = input.viewer ?? null
 	const authorName = viewer
-		? accountAuthorName(viewer.username)
+		? accountAuthorName(viewer.nickname)
 		: normalizeCommentAuthorName(input.authorName)
 	const tokenHash = await hashCommentToken(normalizeCommentToken(input.token))
 	const ipHash = input.ip ? await hashCommentToken(`ip:${input.ip}`) : null

@@ -4,12 +4,13 @@ import type { AuthSession } from './session'
 
 const ROLES: readonly DbRole[] = ['member', 'trusted', 'moderator', 'admin']
 const PUBLIC_ROLES: readonly Role[] = ['user', 'trusted', 'moderator', 'admin']
-const USER_COLUMNS = 'id, auth_subject, username, email, password_hash, role, status'
+const USER_COLUMNS = 'id, auth_subject, username, nickname, email, password_hash, role, status'
 
 export interface UserRow {
 	id: string
 	auth_subject: string
 	username: string
+	nickname: string | null
 	email: string | null
 	password_hash: string | null
 	role: DbRole
@@ -33,6 +34,7 @@ function toSession(row: UserRow | null): AuthSession | null {
 		userId: row.id,
 		authSubject: row.auth_subject,
 		username: row.username,
+		nickname: row.nickname?.trim() || row.username,
 		avatarUrl: qqNumber
 			? `https://q.qlogo.cn/headimg_dl?dst_uin=${qqNumber}&spec=640&img_type=webp`
 			: null,

@@ -34,6 +34,7 @@ const member: UserRow = {
 	id: 'u-1',
 	auth_subject: 'alice',
 	username: 'Alice',
+	nickname: null,
 	email: 'alice@qq.com',
 	password_hash: null,
 	role: 'member',
@@ -58,10 +59,17 @@ describe('default cookie auth provider', () => {
 		expect(publicSession(session)).toEqual({
 			userId: 'u-1',
 			username: 'Alice',
+			nickname: 'Alice',
 			avatarUrl: 'https://q.qlogo.cn/headimg_dl?dst_uin=00123456&spec=640&img_type=webp',
 			role: 'user',
 			status: 'active'
 		})
+	})
+
+	it('exposes the stored nickname and falls back to the username without one', async () => {
+		const token = await signSession(member.auth_subject, SECRET)
+		expect((await resolveSession(requestWith(token), env, fakeDb(member)))?.nickname).toBe('Alice')
+		expect((await resolveSession(requestWith(token), env, fakeDb({ ...member, nickname: '  Ally  ' })))?.nickname).toBe('Ally')
 	})
 
 	it.each(['alice@qq.com', '123+4@qq.com', '１２３@qq.com'])(

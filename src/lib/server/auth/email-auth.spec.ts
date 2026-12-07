@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { sqliteDb, seedSection } from '#lib/server/wiki/testing/sqlite-db'
-import { changePassword, changeUsername, loginWithEmail, registerWithEmail } from './email-auth'
+import { changeNickname, changePassword, changeUsername, loginWithEmail, registerWithEmail } from './email-auth'
 import { readSessionCookie, verifySession } from './cookie-session'
 
 const connections: ReturnType<typeof sqliteDb>[] = []
@@ -33,10 +33,28 @@ describe('email registration', () => {
 	it('creates an ordinary user with the chosen username', async () => {
 		const c = setup()
 		const result = await registerWithEmail(c.db, secret, registration('alice@qq.com', 'password123', 'Alice'))
-		expect(result.session).toMatchObject({ username: 'Alice', role: 'user', status: 'active' })
+		expect(result.session).toMatchObject({ username: 'Alice', nickname: 'Alice', role: 'user', status: 'active' })
 		expect(c.sql.prepare("SELECT role, status FROM users WHERE auth_subject='alice@qq.com'").get()).toEqual({
 			role: 'member', status: 'active'
 		})
+	})
+
+	it('falls back to the username when no nickname is given and keeps a custom one', async () => {
+		const c = setup()
+		const fallbacks: Array<[unknown, string, string]> = [
+			[undefined, 'blank1@qq.com', 'BlankOne'],
+			['', 'blank2@qq.com', 'BlankTwo'],
+			['   ', 'blank3@qq.com', 'BlankThree']
+		]
+		for (const [nickname, email, username] of fallbacks) {
+			const result = await registerWithEmail(c.db, secret, { ...registration(email, 'password123', username), nickname })
+			expect(result.session.nickname).toBe(username)
+		}
+		const custom = await registerWithEmail(c.db, secret, { ...registration(), nickname: '  Alice   the  Great ' })
+		expect(custom.session.nickname).toBe('Alice the Great')
+		for (const nickname of ['A', 'A'.repeat(33), '<bob>'])
+			await expect(registerWithEmail(c.db, secret, { ...registration('bad@qq.com'), nickname }))
+				.rejects.toMatchObject({ status: 400, code: 'BAD_NICKNAME' })
 	})
 
 	it('requires a unique 2-32 character username at registration', async () => {
@@ -78,12 +96,22 @@ describe('email registration', () => {
 	it('still rejects wrong passwords and suspended accounts', async () => {
 		const c = setup()
 		await registerWithEmail(c.db, secret, registration())
-		await expect(loginWithEmail(c.db, secret, { email: 'alice@qq.com', password: 'wrong-password' }))
+		await expect(loginWithEmail(c.db, secret, { identifier: 'alice@qq.com', password: 'wrong-password' }))
 			.rejects.toMatchObject({ status: 401, code: 'INVALID_CREDENTIALS' })
-		expect((await loginWithEmail(c.db, secret, { email: 'alice@qq.com', password: 'password123' })).session.role).toBe('user')
+		expect((await loginWithEmail(c.db, secret, { identifier: 'alice@qq.com', password: 'password123' })).session.role).toBe('user')
 		c.sql.exec("UPDATE users SET status='suspended' WHERE auth_subject='alice@qq.com'")
-		await expect(loginWithEmail(c.db, secret, { email: 'alice@qq.com', password: 'password123' }))
+		await expect(loginWithEmail(c.db, secret, { identifier: 'alice@qq.com', password: 'password123' }))
 			.rejects.toMatchObject({ status: 403 })
+	})
+
+	it('signs in with either the username or the email', async () => {
+		const c = setup()
+		await registerWithEmail(c.db, secret, registration('alice@qq.com', 'password123', 'Alice'))
+		expect((await loginWithEmail(c.db, secret, { identifier: 'Alice', password: 'password123' })).session.username).toBe('Alice')
+		expect((await loginWithEmail(c.db, secret, { identifier: ' alice@qq.com ', password: 'password123' })).session.username).toBe('Alice')
+		for (const identifier of ['', '   ', 'Nobody', 'nobody@qq.com', 'alice@example.com'])
+			await expect(loginWithEmail(c.db, secret, { identifier, password: 'password123' }))
+				.rejects.toMatchObject({ status: identifier.trim() ? 401 : 400 })
 	})
 
 	it('changes the password only when the current password matches', async () => {
@@ -95,9 +123,9 @@ describe('email registration', () => {
 		await expect(changePassword(c.db, userId, { currentPassword: 'password123', newPassword: 'short' }))
 			.rejects.toMatchObject({ status: 400 })
 		await changePassword(c.db, userId, { currentPassword: 'password123', newPassword: 'newpassword123' })
-		await expect(loginWithEmail(c.db, secret, { email: 'alice@qq.com', password: 'password123' }))
+		await expect(loginWithEmail(c.db, secret, { identifier: 'alice@qq.com', password: 'password123' }))
 			.rejects.toMatchObject({ status: 401 })
-		const result = await loginWithEmail(c.db, secret, { email: 'alice@qq.com', password: 'newpassword123' })
+		const result = await loginWithEmail(c.db, secret, { identifier: 'alice@qq.com', password: 'newpassword123' })
 		expect(result.session.username).toBe('alice')
 	})
 
@@ -113,10 +141,33 @@ describe('email registration', () => {
 		await expect(changeUsername(c.db, userId, { username: 'Bob' }))
 			.rejects.toMatchObject({ status: 409, code: 'USERNAME_TAKEN' })
 		await expect(changeUsername(c.db, userId, { username: '  Alice   Renamed  ' }))
-			.resolves.toEqual({ username: 'Alice Renamed' })
-		expect(c.sql.prepare('SELECT username FROM users WHERE id=?').get(userId)).toEqual({ username: 'Alice Renamed' })
+			.resolves.toEqual({ username: 'Alice Renamed', nickname: 'Alice Renamed' })
+		expect(c.sql.prepare('SELECT username, nickname FROM users WHERE id=?').get(userId))
+			.toEqual({ username: 'Alice Renamed', nickname: 'Alice Renamed' })
 		expect(c.sql.prepare("SELECT author_name FROM comments WHERE id='c1'").get()).toEqual({ author_name: 'Alice Renamed' })
-		const login = await loginWithEmail(c.db, secret, { email: 'alice@qq.com', password: 'password123' })
+		const login = await loginWithEmail(c.db, secret, { identifier: 'alice@qq.com', password: 'password123' })
 		expect(login.session.username).toBe('Alice Renamed')
+	})
+
+	it('changes the nickname without touching the username and keeps comments in sync', async () => {
+		const c = setup()
+		const registered = await registerWithEmail(c.db, secret, registration('alice@qq.com', 'password123', 'Alice'))
+		const userId = registered.session.userId
+		c.sql.prepare(`INSERT INTO comments (id,target_type,target_id,author_name,author_user_id,author_token_hash,content)
+			VALUES (?,?,?,?,?,?,?)`).run('c1', 'card', 'Bash', 'Alice', userId, 'token-hash', 'hello')
+
+		for (const nickname of [undefined, '', 'A', 'A'.repeat(33), '<bob>'])
+			await expect(changeNickname(c.db, userId, { nickname })).rejects.toMatchObject({ status: 400, code: 'BAD_NICKNAME' })
+		await expect(changeNickname(c.db, userId, { nickname: '  Alice   the  Great ' }))
+			.resolves.toEqual({ nickname: 'Alice the Great' })
+		expect(c.sql.prepare('SELECT username, nickname FROM users WHERE id=?').get(userId))
+			.toEqual({ username: 'Alice', nickname: 'Alice the Great' })
+		expect(c.sql.prepare("SELECT author_name FROM comments WHERE id='c1'").get()).toEqual({ author_name: 'Alice the Great' })
+		const login = await loginWithEmail(c.db, secret, { identifier: 'Alice', password: 'password123' })
+		expect(login.session).toMatchObject({ username: 'Alice', nickname: 'Alice the Great' })
+		// A custom nickname survives a later username change.
+		await expect(changeUsername(c.db, userId, { username: 'Alice Two' }))
+			.resolves.toEqual({ username: 'Alice Two', nickname: 'Alice the Great' })
+		expect(c.sql.prepare("SELECT author_name FROM comments WHERE id='c1'").get()).toEqual({ author_name: 'Alice the Great' })
 	})
 })

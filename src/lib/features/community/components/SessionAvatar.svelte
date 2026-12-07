@@ -9,7 +9,7 @@
 	// Track the failed URL instead of a boolean so a new avatar retries automatically.
 	let failedSrc = $state<string | null>(null)
 	let showImage = $derived(session.avatarUrl !== null && failedSrc !== session.avatarUrl)
-	let initial = $derived(Array.from(session.username.trim())[0]?.toUpperCase() ?? '?')
+	let initial = $derived(Array.from(session.nickname.trim())[0]?.toUpperCase() ?? '?')
 </script>
 
 {#if showImage}
