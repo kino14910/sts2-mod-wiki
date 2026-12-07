@@ -1,5 +1,12 @@
 import { describe, expect, it } from 'vitest'
-import { BASH_SECTIONS } from '#lib/data/card-article-content'
+import { readFileSync } from 'node:fs'
+
+const BASH_SECTIONS = Object.fromEntries(
+	['overview', 'obtaining', 'interactions', 'synergies', 'relics', 'notes', 'history'].map((key) => [
+		key,
+		readFileSync(`content/wiki/cards/bash/eng/${key}.md`, 'utf8').replaceAll('\r\n', '\n')
+	])
+) as Record<string, string>
 import { parseWikiMarkdown, type HastElement, type HastNode } from './wiki-markdown'
 
 const SAMPLE = `Bash applies [[sts2:Keyword:Vulnerable]].

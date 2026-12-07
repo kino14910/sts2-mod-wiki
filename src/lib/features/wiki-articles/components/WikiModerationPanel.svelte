@@ -1,13 +1,16 @@
 <script lang="ts">
 	import DiffView from './DiffView.svelte'
 	import { m } from '#lib/paraglide/messages'
-	import { getLocale } from '#lib/paraglide/runtime'
-	import { wikiUi } from '#lib/wiki-article'
+	import { getWikiLocale } from '#lib/wiki-locale'
+	import { wikiLocaleLabel, wikiUi } from '#lib/wiki-article'
+	import type { WikiLocale } from '#lib/wiki-locale'
 	import type { DiffResult, ProposalView, WikiViewer } from '#lib/wiki-collaboration'
 
 	interface SourceUpdateItem {
 		id: string
-		sectionId: string
+		translationId: string
+		locale: WikiLocale
+		sectionKey: string
 		status: string
 		incomingHash: string
 		createdAt: string
@@ -15,6 +18,7 @@
 
 	interface SourceUpdateDetail {
 		id: string
+		locale: WikiLocale
 		sectionKey: string
 		sourcePath: string
 		status: string
@@ -26,13 +30,13 @@
 		hasCommunityDrift: boolean
 	}
 
-	let { viewer, onChanged, pageId, sectionIds }: {
-		viewer: WikiViewer; onChanged: () => void | Promise<void>; pageId?: string; sectionIds?: string[]
+	let { viewer, onChanged, pageId }: {
+		viewer: WikiViewer; onChanged: () => void | Promise<void>; pageId?: string
 	} = $props()
 
 	let canReview = $derived(viewer.permissions.includes('wiki:proposal:review'))
 	let canPropose = $derived(viewer.session?.status === 'active' && viewer.permissions.includes('wiki:proposal:create'))
-	let ui = $derived(wikiUi(getLocale()))
+	let ui = $derived(wikiUi(getWikiLocale()))
 	let canViewSource = $derived(viewer.permissions.includes('wiki:source:view'))
 	let canResolveSource = $derived(viewer.permissions.includes('wiki:source:review'))
 
@@ -50,7 +54,6 @@
 		const sequence = ++requestSequence
 		errorMessage = ''
 		const scope = pageId ? `&pageId=${encodeURIComponent(pageId)}` : ''
-		const belongsToPage = (sectionId: string) => !sectionIds || sectionIds.includes(sectionId)
 		const requests: Promise<void>[] = []
 		if (canPropose) {
 			requests.push(
@@ -58,7 +61,7 @@
 					.then(async (response) => {
 						if (!response.ok) throw new Error(String(response.status))
 						const body = (await response.json()) as { items: ProposalView[] }
-						if (sequence === requestSequence) proposals = body.items.filter((item) => belongsToPage(item.sectionId))
+						if (sequence === requestSequence) proposals = body.items
 					})
 			)
 		}
@@ -69,7 +72,7 @@
 						if (!response.ok) throw new Error(String(response.status))
 						const body = (await response.json()) as { items: SourceUpdateItem[] }
 						if (sequence === requestSequence) sourceUpdates = body.items.filter((item) =>
-							belongsToPage(item.sectionId) && ['pending', 'conflict'].includes(item.status)
+							['pending', 'conflict'].includes(item.status)
 						)
 					})
 			)
@@ -79,7 +82,6 @@
 	}
 
 	function initialize() {
-		void sectionIds
 		void viewer.session?.userId
 		proposals = []
 		sourceUpdates = []
@@ -177,6 +179,7 @@
 					<li class="rounded-md border border-white/10 bg-black/20 p-3 text-[0.8rem]">
 						<div class="flex flex-wrap items-baseline gap-x-2 gap-y-1">
 							<span class="font-semibold text-gold">{proposal.sectionKey}</span>
+							<span class="rounded bg-white/10 px-1.5 py-0.5 text-[0.7rem] opacity-70">{wikiLocaleLabel(proposal.locale)}</span>
 							<span class="opacity-75">{proposal.submittedByName}</span>
 							<time class="opacity-55" datetime={proposal.createdAt}>
 								{formatTime(proposal.createdAt)}
@@ -230,6 +233,8 @@
 							<span class="rounded bg-amber-400/15 px-1.5 py-0.5 text-amber-300">
 								{update.status}
 							</span>
+							<span class="font-semibold text-gold">{update.sectionKey}</span>
+							<span class="rounded bg-white/10 px-1.5 py-0.5 text-[0.7rem] opacity-70">{wikiLocaleLabel(update.locale)}</span>
 							<span class="opacity-60">{update.incomingHash.slice(0, 20)}</span>
 							<time class="opacity-55" datetime={update.createdAt}>
 								{formatTime(update.createdAt)}
@@ -264,7 +269,7 @@
 						</div>
 						{#if openDetailId === update.id}
 							{#if detail}
-								<p class="mt-2 wrap-break-word opacity-70">{detail.sourcePath}</p>
+								<p class="mt-2 wrap-break-word opacity-70">{detail.sectionKey} · {wikiLocaleLabel(detail.locale)} · {detail.sourcePath}</p>
 								{#if detail.hasCommunityDrift}
 									<p class="mt-1 text-amber-300">{m.wiki_source_update_conflict()}</p>
 								{/if}

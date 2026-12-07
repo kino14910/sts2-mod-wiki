@@ -1,13 +1,14 @@
 <script lang="ts">
 	import type { Snippet } from 'svelte'
-	import { getLocale } from '#lib/paraglide/runtime'
+	import { getWikiLocale } from '#lib/wiki-locale'
+	import { wikiUi } from '#lib/wiki-article'
 
 	let {
 		summary = '',
 		children
 	}: { summary?: string; children?: Snippet } = $props()
 
-	let label = $derived(summary || (getLocale() === 'zhs' ? '详情' : 'Details'))
+	let label = $derived(summary || wikiUi(getWikiLocale()).details)
 </script>
 
 <details class="my-3 rounded border border-line bg-surface/40 px-3 py-2">

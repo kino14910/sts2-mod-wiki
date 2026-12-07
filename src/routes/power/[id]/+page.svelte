@@ -154,18 +154,6 @@
 									</div>
 								</div>
 							{/if}
-							{#if data.names.length}
-								<div class="druid-row" data-druid-section-row="Main">
-									<div class="druid-label">{m.power_other_names()}</div>
-									<div class="druid-data druid-data-nonempty">
-										{#each data.names as item (item.locale)}
-											<div>
-												{item.locale === 'eng' ? m.language_en() : m.language_zh()}: {item.name}
-											</div>
-										{/each}
-									</div>
-								</div>
-							{/if}
 							<div class="druid-row" data-druid-section-row="Main">
 								<div class="druid-label">{m.power_internal_id()}</div>
 								<div class="druid-data druid-data-nonempty"><code>{entry.id}</code></div>

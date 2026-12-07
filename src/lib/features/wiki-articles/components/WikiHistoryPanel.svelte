@@ -5,13 +5,13 @@
 	import { m } from '#lib/paraglide/messages'
 
 	let {
-		sectionId,
+		translationId,
 		canRevert = false,
 		initiallyOpen = false,
 		baseVersion,
 		onReverted
 	}: {
-		sectionId: string
+		translationId: string
 		canRevert?: boolean
 		initiallyOpen?: boolean
 		baseVersion?: number
@@ -46,7 +46,7 @@
 		loading = true
 		errorMessage = ''
 		try {
-			const response = await fetch(`/api/wiki/sections/${encodeURIComponent(sectionId)}/history`, {
+			const response = await fetch(`/api/wiki/translations/${encodeURIComponent(translationId)}/history`, {
 				cache: 'no-store'
 			})
 			if (!response.ok) throw new Error(String(response.status))
@@ -74,7 +74,7 @@
 		errorMessage = ''
 		try {
 			const response = await fetch(
-				`/api/wiki/sections/${encodeURIComponent(sectionId)}/history?revision=${encodeURIComponent(revisionId)}`,
+				`/api/wiki/translations/${encodeURIComponent(translationId)}/history?revision=${encodeURIComponent(revisionId)}`,
 				{ cache: 'no-store' }
 			)
 			if (!response.ok) throw new Error(String(response.status))
@@ -93,7 +93,7 @@
 		errorMessage = ''
 		notice = ''
 		try {
-			const response = await fetch(`/api/wiki/sections/${encodeURIComponent(sectionId)}/revert`, {
+			const response = await fetch(`/api/wiki/translations/${encodeURIComponent(translationId)}/revert`, {
 				method: 'POST',
 				headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ revisionId: revision.id, baseVersion })

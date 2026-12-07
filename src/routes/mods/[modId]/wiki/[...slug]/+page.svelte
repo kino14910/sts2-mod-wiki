@@ -30,9 +30,9 @@
 	{#each data.wikiSections as section (section.key)}
 		<section class="mt-8 rounded-md border border-white/10 bg-white/5 p-5">
 			<header class="mb-3 flex flex-wrap items-baseline justify-between gap-2 border-b border-white/10 pb-2">
-				<h2 class="text-lg font-semibold">{section.key}</h2>
+				<h2 class="text-lg font-semibold">{section.translation?.title || section.key}</h2>
 				<span class="text-[0.78rem] opacity-60">
-					v{section.version} · {section.sourceType ?? 'unknown'}
+					{section.translation ? `v${section.translation.version} · ${section.translation.locale} · ${section.translation.sourceType ?? 'unknown'}` : 'missing'}
 				</span>
 			</header>
 			<WikiSectionPanel {section} viewer={data.viewer} onChanged={refresh} />

@@ -1,8 +1,11 @@
 import { describe, expect, it, vi } from 'vitest'
 import { page } from 'vitest/browser'
 import { render } from 'vitest-browser-svelte'
-import { BASH_SECTIONS } from '#lib/data/card-article-content'
-import { BASH_CARD_ARTICLE } from '#lib/data/card-wiki'
+import overview from '../../../../../content/wiki/cards/bash/eng/overview.md?raw'
+import synergies from '../../../../../content/wiki/cards/bash/eng/synergies.md?raw'
+import history from '../../../../../content/wiki/cards/bash/eng/history.md?raw'
+
+const BASH_SECTIONS = { overview, synergies, history } as Record<string, string>
 import WikiMarkdown from './WikiMarkdown.svelte'
 
 /* 页面上下文不是卡牌页，卡牌链接才会渲染成 <a> 而不是自链接 span。 */
@@ -80,16 +83,8 @@ describe('WikiMarkdown', () => {
 		await expect.element(page.getByRole('link', { name: '易伤' })).toBeVisible()
 	})
 
-	it('keeps legacy token content working through the page context', async () => {
-		await render(WikiMarkdown, {
-			props: {
-				md: 'Old [[Bash]] token.',
-				context: {
-					tokens: { Bash: { text: 'Bash', href: '/cards/Bash', icon: '' } },
-					tooltips: {}
-				}
-			}
-		})
+	it('resolves legacy name tokens through the entity index without page context', async () => {
+		await render(WikiMarkdown, { md: 'Old [[Bash]] token.' })
 		await expect.element(page.getByRole('link', { name: 'Bash' })).toHaveAttribute('href', '/cards/Bash')
 	})
 
@@ -110,12 +105,7 @@ describe('WikiMarkdown', () => {
 	})
 
 	it('renders the Bash Markdown files with resolved entities', async () => {
-		await render(WikiMarkdown, {
-			props: {
-				md: `${BASH_SECTIONS.overview}\n\n${BASH_SECTIONS.synergies}`,
-				context: BASH_CARD_ARTICLE.context
-			}
-		})
+		await render(WikiMarkdown, { md: `${BASH_SECTIONS.overview}\n\n${BASH_SECTIONS.synergies}` })
 		await expect.element(page.getByRole('link', { name: 'Bash' }).first()).toHaveAttribute('href', '/cards/Bash')
 		await expect.element(page.getByRole('link', { name: 'Bully' })).toHaveAttribute('href', '/cards/Bully')
 		await expect.element(page.getByRole('link', { name: 'Paper Phrog' })).toHaveAttribute('href', '/relic/PaperPhrog')

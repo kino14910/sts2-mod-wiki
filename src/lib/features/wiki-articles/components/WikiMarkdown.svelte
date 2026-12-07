@@ -1,8 +1,8 @@
 <script lang="ts">
 	import { WikiHeading } from '#lib/features/wiki-content'
-	import { getLocale } from '#lib/paraglide/runtime'
+	import { getWikiLocale } from '#lib/wiki-locale'
 	import { parseWikiMarkdown, type HastElement, type HastNode } from '#lib/markdown/wiki-markdown'
-	import type { ArticleContent } from '#lib/wiki-article'
+	import { wikiUi } from '#lib/wiki-article'
 	import WikiMarkdownDetails from './markdown/WikiMarkdownDetails.svelte'
 	import WikiMarkdownEntity from './markdown/WikiMarkdownEntity.svelte'
 	import WikiMarkdownLink from './markdown/WikiMarkdownLink.svelte'
@@ -10,13 +10,12 @@
 
 	let {
 		md,
-		context,
 		locale
-	}: { md: string; context?: ArticleContent['context']; locale?: string } = $props()
+	}: { md: string; locale?: string } = $props()
 
 	let ast = $derived(parseWikiMarkdown(md))
-	let activeLocale = $derived(locale ?? getLocale())
-	let tableScrollLabel = $derived(activeLocale === 'zhs' ? '可横向滚动的表格' : 'Horizontally scrollable table')
+	let activeLocale = $derived(locale ?? getWikiLocale())
+	let tableScrollLabel = $derived(wikiUi(activeLocale).tableScroll)
 
 	const HEADING_LEVEL: Record<string, 2 | 3 | 4> = { h1: 2, h2: 3, h3: 4, h4: 4, h5: 4, h6: 4 }
 
@@ -146,7 +145,7 @@
 				{locale}
 			/>
 		{:else if tag === 'wiki-token'}
-			<WikiMarkdownToken tokenKey={text(attrs.key)} raw={text(attrs.raw)} {context} />
+			<WikiMarkdownToken tokenKey={text(attrs.key)} raw={text(attrs.raw)} locale={activeLocale} />
 		{:else if tag === 'wiki-details'}
 			<WikiMarkdownDetails summary={text(attrs.summary)}>
 				{@render renderNodes(node.children, depth, inPre)}

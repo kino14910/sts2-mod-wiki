@@ -3,15 +3,15 @@
 	import WikiMarkdown from './WikiMarkdown.svelte'
 	import { WikiText } from '#lib/features/wiki-renderer'
 	import { WikiTable } from '#lib/features/wiki-content'
-	import { getLocale } from '#lib/paraglide/runtime'
-	import type { ArticleBlock, ArticleContent, ArticleListItem } from '#lib/wiki-article'
+	import { getWikiLocale } from '#lib/wiki-locale'
+	import { wikiUi, type ArticleBlock, type ArticleContent, type ArticleListItem } from '#lib/wiki-article'
 	let { blocks, markdown = null, context }: {
 		blocks: ArticleBlock[]
 		/** Markdown 内容与编辑器预览共用 WikiMarkdown；结构化历史内容继续走 block 渲染。 */
 		markdown?: string | null
 		context?: ArticleContent['context']
 	} = $props()
-	let tableScrollLabel = $derived(getLocale() === 'zhs' ? '可横向滚动的表格' : 'Horizontally scrollable table')
+	let tableScrollLabel = $derived(wikiUi(getWikiLocale()).tableScroll)
 </script>
 
 {#snippet inline(text: string)}
@@ -26,7 +26,7 @@
 {/snippet}
 
 {#if markdown !== null}
-	<WikiMarkdown md={markdown} {context} />
+	<WikiMarkdown md={markdown} />
 {:else}
 	<div class="wiki-section-content min-w-0 max-w-full space-y-3 text-[0.9rem] leading-[1.6] wrap-anywhere">
 		{#each blocks as block, index (index)}

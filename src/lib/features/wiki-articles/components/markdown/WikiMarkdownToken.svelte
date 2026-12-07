@@ -1,38 +1,24 @@
 <script lang="ts">
-	import { getLocale } from '#lib/paraglide/runtime'
+	import { getWikiLocale } from '#lib/wiki-locale'
 	import { WikiEntity, WikiTokenLink } from '#lib/features/wiki-renderer'
-	import { findGameEntity, type ScopedEntityRef } from '#lib/data/entities'
-	import { refFromEntityHref } from '#lib/entities'
 	import { findEntityByName } from '#lib/data/entity-name-index'
 	import { relicImage } from '#lib/data/relic-wiki'
-	import type { ArticleContent } from '#lib/wiki-article'
+	import { wikiTerm } from '#lib/data/power-wiki'
 
 	let {
 		tokenKey = '',
 		raw = '',
-		context
-	}: { tokenKey?: string; raw?: string; context?: ArticleContent['context'] } = $props()
+		locale
+	}: { tokenKey?: string; raw?: string; locale?: string } = $props()
 
-	let token = $derived(context?.tokens?.[tokenKey])
-	let tooltip = $derived(token?.tooltip ? (context?.tooltips?.[token.tooltip] ?? '') : '')
-
-	/** token 自带的 href 已经指明了实体类型，优先按它反查，避免同名实体串类。 */
-	/**
-	 * 旧版 `[[Name]]` token 没有 tooltip 数据（`context.tooltips` 为空），历史种子与
-	 * 社区修订里大量存在。这里回退到实体索引，让这些 token 也能弹出和 `[[sts2:Type:Id]]`
-	 * 一致的悬浮提示，而不是退化成无提示的纯链接。
-	 */
-	let entityRef = $derived.by<ScopedEntityRef | null>(() => {
-		if (tooltip || !token) return null
-		const fromHref = refFromEntityHref(token.href)
-		if (fromHref && findGameEntity(fromHref)) return fromHref
-		return findEntityByName(tokenKey, getLocale())?.ref ?? null
-	})
+	let activeLocale = $derived(locale ?? getWikiLocale())
+	let entity = $derived(tokenKey ? findEntityByName(tokenKey, activeLocale) : null)
+	let term = $derived(tokenKey ? wikiTerm(tokenKey) : undefined)
 </script>
 
-{#if entityRef}<WikiEntity ref={entityRef} text={token?.text ?? tokenKey} />{:else if token}<WikiTokenLink
-		label={token.text ?? tokenKey}
-		icon={relicImage(token.icon)}
-		href={token.href ?? ''}
-		{tooltip}
+{#if entity}<WikiEntity ref={entity.ref} text={entity.name} locale={activeLocale} />{:else if term}<WikiTokenLink
+	label={term.name}
+	icon={relicImage(term.icon)}
+	href=""
+	tooltip={term.tooltip}
 	/>{:else}{raw}{/if}

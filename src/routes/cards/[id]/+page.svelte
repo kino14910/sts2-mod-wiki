@@ -5,48 +5,27 @@
 	import { WikiArticle, WikiModerationPanel, CommentList } from '#lib/features/wiki-articles'
 	import { WikiNavbox } from '#lib/features/wiki-content'
 	import { buildCardNavbox } from '#lib/data/card-navbox'
-	import { BASH_CARD_ARTICLE, BASH_CARD_ARTICLE_ZH } from '#lib/data/card-wiki'
-	import { localizedBashSection } from '#lib/data/card-article-content.zh'
-	import { localizedCard, colorName, rarityName, typeName, modName, localizedKeyword } from '#lib/data/localize'
-	import { composeWikiArticle, type ArticleContent, type ArticleListItem } from '#lib/wiki-article'
+	import { localizedCard, colorName, rarityName, typeName, modName } from '#lib/data/localize'
+	import { composeWikiArticle, type ArticleContent } from '#lib/wiki-article'
 	import { cardTextToPlain } from '#lib/text/card-text'
-	import { getLocale } from '#lib/paraglide/runtime'
 	import { m } from '#lib/paraglide/messages'
 	import type { PageProps } from './$types'
 
 	let { data }: PageProps = $props()
-	let isZh = $derived(getLocale() === 'zhs')
 	let card = $derived(localizedCard(data.card))
-	let isBash = $derived(card.mod === 'sts2' && card.id === 'Bash')
 	let colorLabel = $derived(colorName(card.color))
 	let rarityLabel = $derived(rarityName(card.rarity))
 	let typeLabel = $derived(typeName(card.type))
 	let modLabel = $derived(modName(card.mod))
 	let costLabel = $derived(card.cost === null ? m.unplayable() : String(card.cost))
-	let generatedSummary = $derived(isBash ? '' : m.card_summary({ name: card.name, rarity: rarityLabel, type: typeLabel, color: colorLabel, cost: costLabel }))
-	let fallback = $derived.by((): ArticleContent => {
-		if (isBash) return isZh ? BASH_CARD_ARTICLE_ZH : BASH_CARD_ARTICLE
-		const notes: ArticleListItem[] = [
-			{ text: `${m.card_cost()}: ${costLabel}` },
-			{ text: `${m.card_from_label()}: ${modLabel}` }
-		]
-		if (card.keywords.length) notes.push({ text: `${m.nav_keywords()}: ${card.keywords.map(localizedKeyword).join(', ')}` })
-		return {
-			intro: [],
-			sections: [
-				{ key: 'obtaining', id: 'Obtaining', title: m.card_obtaining({ name: card.name }), level: 2,
-					blocks: [{ kind: 'paragraph', text: m.card_obtaining_body({ name: card.name, mod: modLabel, color: colorLabel }) }] },
-				{ key: 'interactions', id: 'Interactions', title: m.card_interactions(), level: 2, blocks: [] },
-				{ key: 'synergies', id: 'Synergies', title: m.card_synergies(), level: 3, blocks: [] },
-				{ key: 'notes', id: 'Notes', title: m.card_notes(), level: 2, blocks: [{ kind: 'list', items: notes }] },
-				{ key: 'history', id: 'Update_History', title: m.card_update_history(), level: 2, blocks: [] }
-			]
-		}
-	})
-	let published = $derived(isBash && isZh
-		? data.wikiSections.map((section) => localizedBashSection(section, 'zhs'))
-		: data.wikiSections)
-	let article = $derived(composeWikiArticle(fallback, published))
+	// Sections and their content come from the database for the active locale only.
+	const fallback: ArticleContent = { intro: [], sections: [] }
+	let article = $derived(composeWikiArticle(fallback, data.wikiSections))
+	let generatedSummary = $derived(
+		article.overview?.published?.content
+			? ''
+			: m.card_summary({ name: card.name, rarity: rarityLabel, type: typeLabel, color: colorLabel, cost: costLabel })
+	)
 	let metaText = $derived(cardTextToPlain(card.text, { variables: card.variables }))
 	let navbox = $derived(buildCardNavbox(data.card))
 	const refresh = () => refreshAll()
@@ -70,7 +49,6 @@
 	<WikiNavbox title={navbox.title} href={navbox.href} groups={navbox.groups}
 		ariaLabel={navbox.title} collapsed />
 	<CommentList id="Comments" targetId={data.entityRef.id} />
-	<WikiModerationPanel viewer={data.viewer} pageId={data.wikiMeta.pageId ?? undefined}
-		sectionIds={data.wikiSections.flatMap((section) => section.sectionId ? [section.sectionId] : [])} onChanged={refresh} />
+	<WikiModerationPanel viewer={data.viewer} pageId={data.wikiMeta.pageId ?? undefined} onChanged={refresh} />
 </article>
 {/key}

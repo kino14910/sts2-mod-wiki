@@ -3,7 +3,7 @@ import { POWERS, escapeRegExp, type GlossaryEntry } from '#lib/data/glossary'
 import type { ContentKind } from '#lib/data/mod-dependency'
 import { CARDS, MOD_BY_ID, POTIONS, RELICS, modContentText } from '#lib/data/mods'
 import { powerReferenceDetails } from '#lib/data/power-references'
-import { localizePowerWiki, powerWikiIntro } from '#lib/data/power-wiki'
+import { powerWikiIntro } from '#lib/data/power-wiki'
 import { GLOSSARY_ZH } from '#lib/data/zh'
 import { getLocale } from '#lib/paraglide/runtime'
 import { stripBBCode } from '#lib/text/bbcode'
@@ -82,20 +82,12 @@ export const load: PageLoad = ({ params, data, url }) => {
 		(item) => item !== entry && matches(textVariants(item.mod, 'power', item.id, item.summary))
 	)
 
-	const mod = entry.mod ? MOD_BY_ID.get(entry.mod) : undefined
-	const names = mod
-		? LOCALES.map((locale) => ({
-				locale,
-				name: stripBBCode(modContentText(mod, 'power', entry.id, 'title', locale) ?? '')
-			})).filter((item) => item.name)
-		: []
-
 	const references = isBaseGame ? powerReferenceDetails(
 		entry.id,
 		getLocale() === 'zhs' ? 'zhs' : 'eng'
 	) : { sources: [], interactions: [] }
 
-	const wiki = data.wiki && isBaseGame ? localizePowerWiki(data.wiki, entry.id, getLocale()) : data.wiki
+	const wiki = data.wiki
 
 	return {
 		...data,
@@ -106,7 +98,6 @@ export const load: PageLoad = ({ params, data, url }) => {
 		intro: isBaseGame ? powerWikiIntro(entry.id) : [],
 		sources: references.sources,
 		interactions: references.interactions,
-		names,
 		cards,
 		relics,
 		potions,
