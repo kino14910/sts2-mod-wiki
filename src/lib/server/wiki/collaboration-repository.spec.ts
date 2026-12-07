@@ -1,165 +1,87 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it } from 'vitest'
 import { createWikiEditStore } from './collaboration-repository'
-import type { PublishInput } from './collaboration-types'
+import { sqliteDb, seedSection } from './testing/sqlite-db'
 
-interface Recorded {
-	sql: string
-	params: unknown[]
-}
+const connections: ReturnType<typeof sqliteDb>[] = []
+afterEach(() => { for (const c of connections.splice(0)) c.close() })
+function setup() { const c = sqliteDb(); connections.push(c); seedSection(c.sql); return { ...c, store: createWikiEditStore(c.db) } }
 
-function fakeDb(linkedVersion: number | null = 4) {
-	const batchCalls: Recorded[][] = []
-	const runCalls: Recorded[] = []
-	const firstCalls: Recorded[] = []
-	let linked = linkedVersion
-
-	const db = {
-		prepare(sql: string) {
-			const record: Recorded = { sql, params: [] }
-			const statement = {
-				bind(...values: unknown[]) {
-					record.params = values
-					return statement
-				},
-				async first() {
-					firstCalls.push({ sql, params: [...record.params] })
-					if (sql.includes('SELECT version FROM wiki_sections'))
-						return linked === null ? null : { version: linked }
-					return null
-				},
-				async all() {
-					return { results: [], success: true, meta: {} }
-				},
-				async run() {
-					runCalls.push({ sql, params: [...record.params] })
-					return { results: [], success: true, meta: { changes: 1 } }
-				},
-				__record: record
-			}
-			return statement
-		},
-		async batch(statements: { __record: Recorded }[]) {
-			batchCalls.push(
-				statements.map((item) => ({ sql: item.__record.sql, params: [...item.__record.params] }))
-			)
-			return statements.map(() => ({ results: [], success: true, meta: { changes: linked === null ? 0 : 1 } }))
-		}
-	}
-
-	return {
-		db: db as unknown as WikiDatabase,
-		batchCalls,
-		runCalls,
-		firstCalls,
-		setLinked(version: number | null) {
-			linked = version
-		}
-	}
-}
-
-const input = (overrides: Partial<PublishInput> = {}): PublishInput => ({
-	revisionId: 'rev-new',
-	sectionId: 's1',
-	revisionNo: 4,
-	parentRevisionId: 'rev-3',
-	content: 'new content',
+const publishInput = (overrides: Partial<Parameters<ReturnType<typeof createWikiEditStore>['publish']>[0]> = {}) => ({
+	revisionId: 'r-new',
+	translationId: 't-eng',
+	revisionNo: 2,
+	parentRevisionId: 'r-eng',
+	title: 'Overview',
+	content: 'published content',
 	summary: 'edit',
-	editorId: 'u-trusted',
-	sourceType: 'community',
+	editorId: 'u-admin',
+	sourceType: 'community' as const,
 	sourceReference: null,
-	expectedVersion: 3,
-	createdAt: '2026-02-02T00:00:00.000Z',
-	actorId: 'u-trusted',
+	expectedVersion: 1,
+	createdAt: '2026-01-02T00:00:00.000Z',
 	...overrides
 })
 
-describe('database publish transaction', () => {
-	it('guards every statement with the section version', async () => {
-		const fake = fakeDb(4)
-		const result = await createWikiEditStore(fake.db).publish(input())
-		expect(result).toEqual({ published: true, version: 4, conflict: false })
-		expect(fake.batchCalls).toHaveLength(1)
-		const statements = fake.batchCalls[0]!
-		expect(statements).toHaveLength(3)
-		expect(statements[0].sql).toContain('MAX(revision_no)')
-		expect(statements[0].sql).toContain('WHERE EXISTS')
-		expect(statements[0].params).toContain(3)
-		expect(statements[1].sql).toContain('AND version = ?')
-		expect(statements[1].params).toEqual([
-			'rev-new',
-			'2026-02-02T00:00:00.000Z',
-			's1',
-			3,
-			'rev-new'
-		])
-		// The audit row is only written if the publish actually landed.
-		expect(statements[2].sql).toContain('current_revision_id = ? AND version = ?')
-		expect(statements[2].params).toContain(4)
+describe('wiki edit store', () => {
+	it('publishes a revision, links it and bumps the translation version', async () => {
+		const c = setup()
+		const result = await c.store.publish(publishInput())
+		expect(result).toEqual({ published: true, version: 2, conflict: false })
+		const translation = await c.store.findTranslation('t-eng')
+		expect(translation).toMatchObject({ content: 'published content', version: 2, currentRevisionId: 'r-new', status: 'published' })
+		expect(await c.store.maxRevisionNo('t-eng')).toBe(2)
+		expect(await c.store.maxRevisionNo('t-zhs')).toBe(1)
 	})
 
-	it('closes the proposal inside the same transaction when approving', async () => {
-		const fake = fakeDb(4)
-		await createWikiEditStore(fake.db).publish(input({ proposalId: 'p1', reviewNote: 'ok' }))
-		const statements = fake.batchCalls[0]!
-		expect(statements).toHaveLength(4)
-		expect(statements[2].sql).toContain("status = 'approved'")
-		expect(statements[2].sql).toContain("status = 'pending'")
-		expect(statements[2].params).toContain('p1')
+	it('writes nothing when the expected version no longer matches', async () => {
+		const c = setup()
+		const result = await c.store.publish(publishInput({ expectedVersion: 5 }))
+		expect(result).toEqual({ published: false, version: 5, conflict: true })
+		expect(c.sql.prepare('SELECT COUNT(*) AS n FROM wiki_revisions').get()?.n).toBe(2)
+		expect(await c.store.findTranslation('t-eng')).toMatchObject({ version: 1, currentRevisionId: 'r-eng' })
+		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_audit_logs WHERE action='wiki.translation.publish'").get()?.n).toBe(0)
 	})
 
-	it('reports a transaction conflict without reading the later head or deleting history', async () => {
-		const fake = fakeDb(null)
-		const result = await createWikiEditStore(fake.db).publish(input())
-		expect(result.conflict).toBe(true)
+	it('writes nothing when the parent revision is not the current head', async () => {
+		const c = setup()
+		const result = await c.store.publish(publishInput({ parentRevisionId: null }))
 		expect(result.published).toBe(false)
-		expect(fake.firstCalls.some((call) => call.sql.includes('SELECT version'))).toBe(false)
-		expect(
-			fake.runCalls.some(
-				(call) =>
-					call.sql.includes('DELETE FROM wiki_revisions') && call.sql.includes('NOT EXISTS')
-			)
-		).toBe(false)
+		expect(c.sql.prepare('SELECT COUNT(*) AS n FROM wiki_revisions').get()?.n).toBe(2)
 	})
 
-	it('aliases database columns to the camelCase store contract', async () => {
-		const fake = fakeDb(4)
-		const store = createWikiEditStore(fake.db)
-		await store.findSection('s1')
-		const sql = fake.firstCalls[0]?.sql ?? ''
-		for (const alias of [
-			'AS pageId',
-			'AS sectionKey',
-			'AS contentType',
-			'AS currentRevisionId',
-			'AS currentContent'
-		]) {
-			expect(sql).toContain(alias)
-		}
-		await store.findRevision('rev-1')
-		expect(fake.firstCalls[1]?.sql).toContain('AS editorName')
-	})
-
-	it('never binds undefined values to database', async () => {
-		const fake = fakeDb(4)
-		await createWikiEditStore(fake.db).publish(
-			input({ actorId: undefined, reviewNote: undefined })
-		)
-		for (const statement of fake.batchCalls[0] ?? []) {
-			expect(statement.params.every((param) => param !== undefined)).toBe(true)
-		}
-	})
-
-	it('only updates a proposal that is still pending', async () => {
-		const fake = fakeDb(4)
-		const changes = await createWikiEditStore(fake.db).setProposalStatus('p1', {
-			status: 'rejected',
-			reviewedBy: 'u-mod',
-			onlyIfStatus: 'pending'
+	it('guards proposal insertion with the base version and head revision', async () => {
+		const c = setup()
+		await expect(c.store.insertProposal({
+			id: 'p-stale', translationId: 't-eng', baseRevisionId: 'r-eng', baseVersion: 9,
+			proposedTitle: 'Overview', proposedContent: 'draft', summary: '', submittedBy: 'u-member', createdAt: '2026-01-02T00:00:00.000Z'
+		})).rejects.toMatchObject({ status: 409, code: 'VERSION_CONFLICT' })
+		await c.store.insertProposal({
+			id: 'p-ok', translationId: 't-eng', baseRevisionId: 'r-eng', baseVersion: 1,
+			proposedTitle: 'Overview', proposedContent: 'draft', summary: '', submittedBy: 'u-member', createdAt: '2026-01-02T00:00:00.000Z'
 		})
-		expect(changes).toBe(1)
-		const sql = fake.runCalls[0]?.sql ?? ''
-		expect(sql).toContain('status = ?')
-		expect(sql).toContain('AND status = ?')
-		expect(fake.runCalls[0]?.params).toContain('pending')
+		const [proposal] = await c.store.listProposals({ translationId: 't-eng', limit: 10, offset: 0 })
+		expect(proposal).toMatchObject({ id: 'p-ok', locale: 'eng', sectionId: 's1', sectionKey: 'overview', currentContent: 'baseline' })
+		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_audit_logs WHERE action='wiki.proposal.create'").get()?.n).toBe(1)
+	})
+
+	it('approves the proposal in the same transaction as the publication', async () => {
+		const c = setup()
+		await c.store.insertProposal({
+			id: 'p-1', translationId: 't-eng', baseRevisionId: 'r-eng', baseVersion: 1,
+			proposedTitle: 'Overview', proposedContent: 'approved', summary: '', submittedBy: 'u-member', createdAt: '2026-01-02T00:00:00.000Z'
+		})
+		const result = await c.store.publish(publishInput({ proposalId: 'p-1', content: 'approved', actorId: 'u-mod', reviewNote: 'ok' }))
+		expect(result.published).toBe(true)
+		const proposal = await c.store.findProposal('p-1')
+		expect(proposal).toMatchObject({ status: 'approved', reviewedBy: 'u-mod', reviewNote: 'ok', publishedRevisionId: 'r-new' })
+	})
+
+	it('reads revision history with editor names and locale', async () => {
+		const c = setup()
+		await c.store.publish(publishInput({ editorId: 'u-member' }))
+		const revisions = await c.store.listRevisions('t-eng', 10, 0)
+		expect(revisions.map((revision) => revision.revisionNo)).toEqual([2, 1])
+		expect(revisions[0]).toMatchObject({ locale: 'eng', editorName: 'Member', title: 'Overview' })
+		expect(await c.store.findRevision('missing')).toBeNull()
 	})
 })

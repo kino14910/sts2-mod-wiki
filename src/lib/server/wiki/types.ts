@@ -2,6 +2,7 @@ import type { CommentStatus, CommentTargetType } from '#lib/comments'
 import type { GameEntity } from '#lib/data/entities'
 import type { SourceUpdateStatus } from '#lib/wiki-collaboration'
 import type { WikiDocument } from '#lib/wiki-document'
+import type { WikiLocale } from '#lib/wiki-locale'
 import type {
 	EntityRef,
 	PageType,
@@ -12,6 +13,7 @@ import type {
 export type ContentType = 'markdown' | 'table' | 'structured'
 export type WikiSource = 'database' | 'unavailable' | 'none'
 export type SourceStatus = 'active' | 'deleted'
+export type TranslationStatus = 'draft' | 'published'
 export type { SourceUpdateStatus }
 
 export interface WikiPageRow {
@@ -30,16 +32,30 @@ export interface WikiSectionRow {
 	section_key: string
 	content_type: ContentType
 	sort_order: number
+	heading_level: number
+	created_at: string
+	updated_at: string
+}
+
+export interface WikiTranslationRow {
+	id: string
+	section_id: string
+	locale: WikiLocale
+	title: string
+	content: string
+	status: TranslationStatus
 	current_revision_id: string | null
 	version: number
+	created_at: string
 	updated_at: string
 }
 
 export interface WikiRevisionRow {
 	id: string
-	section_id: string
+	translation_id: string
 	revision_no: number
 	parent_revision_id: string | null
+	title: string
 	content: string
 	summary: string
 	editor_id: string | null
@@ -50,7 +66,7 @@ export interface WikiRevisionRow {
 
 export interface WikiSectionSourceRow {
 	id: string
-	section_id: string
+	translation_id: string
 	source_type: string
 	source_path: string
 	source_hash: string
@@ -65,7 +81,7 @@ export interface WikiSectionSourceRow {
 export interface WikiSourceUpdateRow {
 	id: string
 	source_id: string
-	section_id: string
+	translation_id: string
 	base_content: string
 	current_content: string
 	incoming_content: string
@@ -145,18 +161,29 @@ export interface CommentStore {
 	insertAuditLog(input: AuditLogInsert): Promise<void>
 }
 
-export interface WikiSectionView {
-	key: string
-	sectionId: string | null
-	contentType: ContentType
-	sortOrder: number
+export interface WikiTranslationView {
+	id: string
+	locale: WikiLocale
+	title: string
 	content: string
+	status: TranslationStatus
 	version: number
 	revisionId: string | null
 	revisionNo: number | null
 	sourceType: RevisionSourceType | null
 	sourceReference: string | null
 	updatedAt: string | null
+}
+
+export interface WikiSectionView {
+	key: string
+	sectionId: string
+	contentType: ContentType
+	sortOrder: number
+	headingLevel: number
+	translation: WikiTranslationView | null
+	availableLocales: WikiLocale[]
+	pendingProposals: number
 	source: 'database'
 }
 
@@ -168,6 +195,9 @@ export interface WikiPageMeta {
 	pageType: PageType
 	source: WikiSource
 	sectionCount: number
+	locale: WikiLocale
+	missingCount: number
+	pendingCount: number
 }
 
 export interface WikiPageView {

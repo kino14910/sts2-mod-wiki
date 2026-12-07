@@ -5,7 +5,7 @@ import { canonicalCommentTarget, ensureCanonicalIdentities } from './identity-ca
 import { loadWikiPage } from './page-service'
 import { createCommentStore } from './repository'
 import { createComment, listComments } from './comment-service'
-import { syncModWiki } from '../../../../scripts/mod-wiki/sync.mjs'
+import { seedWikiContent } from '../../../../scripts/wiki/seed.mjs'
 
 const fixture = vi.hoisted(() => ({ refs: [] as ScopedEntityRef[] }))
 vi.mock('#lib/data/mods', () => ({ MOD_CHARACTERS: [] }))
@@ -38,7 +38,7 @@ describe('canonical wiki and comment read boundary', () => {
 		const before = await canonicalCommentTarget(c.db, 'card', 'Fresh')
 		expect(before.targetId).toBe('sts2:Fresh')
 		const posted = await createComment(createCommentStore(c.db), { ...commentInput, ...before })
-		await loadWikiPage(c.db, { type: 'card', id: 'Fresh' })
+		await loadWikiPage(c.db, { type: 'card', id: 'Fresh' }, 'eng')
 		const after = await canonicalCommentTarget(c.db, 'card', 'Fresh')
 		expect(after).toEqual(before)
 		expect((await listComments(createCommentStore(c.db), after)).items.map((c) => c.id)).toEqual([posted.id])
@@ -59,12 +59,13 @@ describe('canonical wiki and comment read boundary', () => {
 	})
 	it('normalizes a late direct sync payload and observes the data change after memoized reconciliation', async () => {
 		const c = setup(); await ensureCanonicalIdentities(c.db)
-		await syncModWiki(c.db, { errors: [], mods: [{ id: 'fgo', version: '1', wikiManifest: 'content/wiki/fgo/manifest.json' }], pages: [], files: [{
-			modId: 'fgo', modVersion: '1', pageSlug: 'late', pageType: 'documentation', pageTitle: 'Late',
-			entityType: 'card', entityId: 'AbyssOfDeath', sectionKey: 'overview', sectionTitle: 'Overview', sortOrder: 0,
-			sourcePath: 'content/wiki/fgo/late.md', contentHash: 'late-hash', content: 'late article'
+		await seedWikiContent(c.db, { errors: [], files: [{
+			kind: 'mods', modId: 'fgo', entityType: null, entityId: null, pageSlug: 'late', locale: 'eng',
+			sectionKey: 'overview', title: 'Overview', sortOrder: 0, headingLevel: 2, contentType: 'markdown',
+			sourcePath: 'content/wiki/mods/fgo/late/eng/overview.md', contentHash: 'late-hash', content: 'late article'
 		}] })
-		expect(c.sql.prepare("SELECT entity_id,entity_mod_id FROM wiki_pages WHERE id='modpage:fgo:late'").get()).toEqual({ entity_id: 'fgo:AbyssOfDeath', entity_mod_id: 'fgo' })
+		expect(c.sql.prepare("SELECT page_type,mod_id,slug FROM wiki_pages WHERE mod_id='fgo'").get()).toEqual({ page_type: 'mod', mod_id: 'fgo', slug: 'late' })
+		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_section_translations WHERE locale='eng'").get()?.n).toBe(2)
 		const before = c.sql.prepare('SELECT data_epoch FROM wiki_identity_current WHERE id=1').get()?.data_epoch
 		expect(before).not.toBe(c.sql.prepare('SELECT version FROM wiki_identity_data_epoch WHERE id=1').get()?.version)
 		await ensureCanonicalIdentities(c.db)
@@ -73,9 +74,12 @@ describe('canonical wiki and comment read boundary', () => {
 	it('serves a unique Fgo legacy page through its canonical public ID without changing history IDs', async () => {
 		const c = setup()
 		c.sql.exec("UPDATE wiki_pages SET entity_id='AbyssOfDeath',slug='card:AbyssOfDeath',mod_id='fgo' WHERE id='page'")
-		const view = await loadWikiPage(c.db, { type: 'card', id: 'fgo:AbyssOfDeath' })
+		const view = await loadWikiPage(c.db, { type: 'card', id: 'fgo:AbyssOfDeath' }, 'eng')
 		expect(view.meta).toMatchObject({ pageId: 'page', key: 'card:fgo:AbyssOfDeath', source: 'database' })
-		expect(view.sections.find((s) => s.key === 'overview')).toMatchObject({ sectionId: 's1', revisionId: 'r1', content: 'baseline' })
+		expect(view.sections.find((s) => s.key === 'overview')).toMatchObject({
+			sectionId: 's1',
+			translation: { id: 't-eng', locale: 'eng', revisionId: 'r-eng', content: 'baseline' }
+		})
 		expect(await canonicalCommentTarget(c.db, 'card', 'AbyssOfDeath')).toEqual({ targetType: 'card', targetId: 'fgo:AbyssOfDeath' })
 	})
 	it('rejects bare collisions and keeps canonical discussions separate from the ambiguous archive', async () => {
@@ -84,9 +88,9 @@ describe('canonical wiki and comment read boundary', () => {
 			INSERT INTO comments(id,target_type,target_id,author_name,author_token_hash,content)
 			VALUES ('legacy','card','TeslaCoil','Anonymous','old-owner','ambiguous old comment')`)
 		await expect(canonicalCommentTarget(c.db, 'card', 'TeslaCoil')).rejects.toMatchObject({ status: 404 })
-		expect((await loadWikiPage(c.db, { type: 'card', id: 'TeslaCoil' })).game).toBeNull()
-		const vanilla = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' })
-		const mod = await loadWikiPage(c.db, { type: 'card', id: 'fgo:TeslaCoil' })
+		expect((await loadWikiPage(c.db, { type: 'card', id: 'TeslaCoil' }, 'eng')).game).toBeNull()
+		const vanilla = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' }, 'eng')
+		const mod = await loadWikiPage(c.db, { type: 'card', id: 'fgo:TeslaCoil' }, 'eng')
 		expect(vanilla.meta.pageId).not.toBe(mod.meta.pageId)
 		expect(vanilla.meta.pageId).not.toBe('page')
 		for (const id of ['sts2:TeslaCoil', 'fgo:TeslaCoil']) {
@@ -97,31 +101,31 @@ describe('canonical wiki and comment read boundary', () => {
 	})
 	it('retains scoped vanilla history and comments when the collision disappears and returns', async () => {
 		const c = setup()
-		const first = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' })
-		const originalIds = first.sections.map((s) => [s.sectionId, s.revisionId])
+		const first = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' }, 'eng')
+		const originalIds = first.sections.map((s) => [s.sectionId, s.translation?.revisionId ?? null])
 		const target = await canonicalCommentTarget(c.db, 'card', 'sts2:TeslaCoil')
 		await createComment(createCommentStore(c.db), { ...commentInput, ...target })
 		catalog(base.filter((r) => !(r.modId === 'fgo' && r.id === 'TeslaCoil')))
-		const without = await loadWikiPage(c.db, { type: 'card', id: 'TeslaCoil' })
+		const without = await loadWikiPage(c.db, { type: 'card', id: 'TeslaCoil' }, 'eng')
 		expect(without.meta.pageId).toBe(first.meta.pageId)
-		expect(without.sections.map((s) => [s.sectionId, s.revisionId])).toEqual(originalIds)
+		expect(without.sections.map((s) => [s.sectionId, s.translation?.revisionId ?? null])).toEqual(originalIds)
 		const plain = await canonicalCommentTarget(c.db, 'card', 'TeslaCoil')
 		expect(plain.targetId).toBe('sts2:TeslaCoil')
 		expect((await listComments(createCommentStore(c.db), plain)).total).toBe(1)
 		catalog()
-		const returned = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' })
+		const returned = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' }, 'eng')
 		expect(returned.meta.pageId).toBe(first.meta.pageId)
-		expect(returned.sections.map((s) => [s.sectionId, s.revisionId])).toEqual(originalIds)
+		expect(returned.sections.map((s) => [s.sectionId, s.translation?.revisionId ?? null])).toEqual(originalIds)
 		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_pages WHERE entity_id LIKE '%TeslaCoil'").get()?.n).toBe(1)
 	})
 	it('pins first use before a new conflict arrives, preserving the original bare vanilla history', async () => {
 		const c = setup()
 		catalog(base.filter((r) => !(r.modId === 'fgo' && r.id === 'TeslaCoil')))
-		const first = await loadWikiPage(c.db, { type: 'card', id: 'TeslaCoil' })
+		const first = await loadWikiPage(c.db, { type: 'card', id: 'TeslaCoil' }, 'eng')
 		const target = await canonicalCommentTarget(c.db, 'card', 'TeslaCoil')
 		await createComment(createCommentStore(c.db), { ...commentInput, ...target })
 		catalog()
-		const next = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' })
+		const next = await loadWikiPage(c.db, { type: 'card', id: 'sts2:TeslaCoil' }, 'eng')
 		expect(next.meta.pageId).toBe(first.meta.pageId)
 		expect((await canonicalCommentTarget(c.db, 'card', 'sts2:TeslaCoil')).targetId).toBe('sts2:TeslaCoil')
 		expect(c.sql.prepare('SELECT COUNT(*) AS n FROM wiki_comment_identity_archives').get()?.n).toBe(0)

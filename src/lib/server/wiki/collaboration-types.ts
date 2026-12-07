@@ -1,25 +1,31 @@
 import type { RevisionSourceType } from '#lib/entities'
 import type { ProposalStatus } from '#lib/wiki-collaboration'
-import type { ContentType } from './types'
+import type { WikiLocale } from '#lib/wiki-locale'
+import type { ContentType, TranslationStatus } from './types'
 
-export interface SectionState {
+export interface TranslationState {
 	id: string
-	identityArchived?: boolean
+	sectionId: string
 	pageId: string
 	sectionKey: string
 	contentType: ContentType
-	sortOrder: number
+	locale: WikiLocale
+	title: string
+	content: string
+	status: TranslationStatus
 	version: number
 	currentRevisionId: string | null
-	currentContent: string
+	identityArchived?: boolean
 	updatedAt: string
 }
 
 export interface RevisionState {
 	id: string
-	sectionId: string
+	translationId: string
+	locale: WikiLocale
 	revisionNo: number
 	parentRevisionId: string | null
+	title: string
 	content: string
 	summary: string
 	editorId: string | null
@@ -31,11 +37,15 @@ export interface RevisionState {
 
 export interface ProposalState {
 	id: string
+	translationId: string
 	sectionId: string
 	sectionKey: string
+	locale: WikiLocale
 	baseRevisionId: string | null
 	baseVersion: number
+	proposedTitle: string
 	proposedContent: string
+	currentTitle: string
 	currentContent: string
 	summary: string
 	submittedBy: string
@@ -51,9 +61,10 @@ export interface ProposalState {
 
 export interface NewProposal {
 	id: string
-	sectionId: string
+	translationId: string
 	baseRevisionId: string | null
 	baseVersion: number
+	proposedTitle: string
 	proposedContent: string
 	summary: string
 	submittedBy: string
@@ -74,9 +85,10 @@ export interface ProposalStatusUpdate {
 
 export interface PublishInput {
 	revisionId: string
-	sectionId: string
+	translationId: string
 	revisionNo: number
 	parentRevisionId: string | null
+	title: string
 	content: string
 	summary: string
 	editorId: string | null
@@ -107,12 +119,13 @@ export interface PublishResult {
 }
 
 export interface WikiEditStore {
-	findSection(sectionId: string): Promise<SectionState | null>
+	findTranslation(translationId: string): Promise<TranslationState | null>
 	findRevision(revisionId: string): Promise<RevisionState | null>
-	listRevisions(sectionId: string, limit: number, offset: number): Promise<RevisionState[]>
-	maxRevisionNo(sectionId: string): Promise<number>
+	listRevisions(translationId: string, limit: number, offset: number): Promise<RevisionState[]>
+	maxRevisionNo(translationId: string): Promise<number>
 	listProposals(filter: {
 		status?: ProposalStatus[]
+		translationId?: string | null
 		sectionId?: string | null
 		pageId?: string | null
 		submittedBy?: string | null

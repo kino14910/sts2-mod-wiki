@@ -8,6 +8,7 @@ export const MAX_REVIEW_NOTE_LENGTH = 500
 
 export interface ListProposalsInput {
 	status?: ProposalStatus[]
+	translationId?: string | null
 	sectionId?: string | null
 	pageId?: string | null
 	submittedBy?: string | null
@@ -35,6 +36,7 @@ export async function listProposals(
 ): Promise<ProposalView[]> {
 	const rows = await store.listProposals({
 		status: input.status,
+		translationId: input.translationId ?? null,
 		sectionId: input.sectionId ?? null,
 		pageId: input.pageId ?? null,
 		submittedBy: input.submittedBy ?? null,
@@ -80,10 +82,10 @@ export async function reviewProposal(
 	if (proposal.status !== 'pending')
 		throw new WikiCollaborationError(409, 'Proposal was already reviewed', 'ALREADY_REVIEWED')
 
-	const section = await store.findSection(proposal.sectionId)
-	if (!section) throw new WikiCollaborationError(404, 'Section not found', 'SECTION_NOT_FOUND')
-	if (input.decision === 'approve' && section.version !== proposal.baseVersion)
-		return markConflict(store, proposal.id, actor.userId, section.version, proposal.baseVersion)
+	const translation = await store.findTranslation(proposal.translationId)
+	if (!translation) throw new WikiCollaborationError(404, 'Translation not found', 'TRANSLATION_NOT_FOUND')
+	if (input.decision === 'approve' && translation.version !== proposal.baseVersion)
+		return markConflict(store, proposal.id, actor.userId, translation.version, proposal.baseVersion)
 
 	const now = new Date().toISOString()
 	if (input.decision === 'reject') {
@@ -93,15 +95,16 @@ export async function reviewProposal(
 			reviewNote: note || null,
 			reviewedAt: now,
 			onlyIfStatus: 'pending',
-			audit: { actorId: actor.userId, action: 'wiki.proposal.reject', metadata: { sectionId: proposal.sectionId, note } }
+			audit: { actorId: actor.userId, action: 'wiki.proposal.reject', metadata: { translationId: proposal.translationId, note } }
 		})
 		if (changes === 0)
 			throw new WikiCollaborationError(409, 'Proposal was reviewed concurrently', 'ALREADY_REVIEWED')
 	} else {
 		try {
 			await publishRevision(store, {
-				sectionId: proposal.sectionId,
+				translationId: proposal.translationId,
 				expectedVersion: proposal.baseVersion,
+				title: proposal.proposedTitle,
 				content: proposal.proposedContent,
 				summary: proposal.summary,
 				editorId: proposal.submittedBy,
@@ -114,8 +117,8 @@ export async function reviewProposal(
 			})
 		} catch (cause) {
 			if (cause instanceof WikiCollaborationError && cause.code === 'VERSION_CONFLICT') {
-				const current = await store.findSection(proposal.sectionId)
-				return markConflict(store, proposal.id, actor.userId, current?.version ?? section.version, proposal.baseVersion)
+				const current = await store.findTranslation(proposal.translationId)
+				return markConflict(store, proposal.id, actor.userId, current?.version ?? translation.version, proposal.baseVersion)
 			}
 			throw cause
 		}

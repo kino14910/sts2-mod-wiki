@@ -21,13 +21,16 @@ export function isValidPageSlug(value: string): boolean {
 	return value.split('/').every((segment) => segment.length > 0 && SLUG_SEGMENT.test(segment))
 }
 
+const CONTENT_SOURCE_PATH = /^content\/wiki\/(?:(cards|relics|potions|powers|keywords|characters)\/([a-zA-Z0-9._-]+)|mods\/([a-z0-9][a-z0-9._-]*)\/(.+))\/(eng|zhs)\/([a-z0-9][a-z0-9-]*)\.(md|json)$/
+const LEGACY_MOD_SOURCE_PATH = /^static\/mods\/([a-z0-9][a-z0-9._-]*)\/wiki\/(.+)\.md$/
+
 export function isSafeSourcePath(value: string): boolean {
 	if (value.length === 0 || value.length > MAX_SOURCE_PATH_LENGTH) return false
 	if (value.startsWith('/') || value.includes('\\') || value.includes('..')) return false
-	if (!value.endsWith('.md')) return false
-	const match = /^(?:static\/mods\/([^/]+)\/wiki|content\/wiki\/([^/]+))\/(.+)$/.exec(value)
-	if (!match) return false
-	return /^[a-z0-9][a-z0-9._-]*$/.test(match[1] ?? match[2]) && isValidPageSlug(match[3].replace(/\.md$/, ''))
+	if (!value.endsWith('.md') && !value.endsWith('.json')) return false
+	if (CONTENT_SOURCE_PATH.test(value)) return true
+	const legacy = LEGACY_MOD_SOURCE_PATH.exec(value)
+	return legacy !== null && isValidPageSlug(legacy[2])
 }
 
 export function validateWikiContent(value: string): string | null {

@@ -23,8 +23,8 @@ function setup(id: string) {
 		SELECT 'comment','card',entity_id,'Anonymous','original-owner','old discussion' FROM wiki_pages WHERE id='page';
 		INSERT INTO comments(id,target_type,target_id,parent_id,author_name,author_token_hash,content)
 		SELECT 'reply','card',entity_id,'comment','Anonymous','reply-owner','old reply' FROM wiki_pages WHERE id='page';
-		INSERT INTO wiki_section_sources(id,section_id,source_path,source_hash,source_content)
-		VALUES ('source','s1','static/mods/fgo/wiki/card.md','baseline','baseline');
+		INSERT INTO wiki_section_sources(id,translation_id,source_path,source_hash,source_content)
+		VALUES ('source','t-eng','static/mods/fgo/wiki/card.md','baseline','baseline');
 		INSERT INTO wiki_source_paths(source_path,source_id) VALUES ('static/mods/fgo/wiki/card.md','source');`)
 	return c
 }
@@ -43,13 +43,14 @@ describe('catalog-based non-destructive identity migration', () => {
 		const c = setup('AbyssOfDeath')
 		await migrateEntityIdentities(c.db, catalog); await migrateEntityIdentities(c.db, catalog)
 		expect(c.sql.prepare("SELECT id,entity_id,slug FROM wiki_pages WHERE id='page'").get()).toEqual({ id: 'page', entity_id: 'fgo:AbyssOfDeath', slug: 'card:fgo:AbyssOfDeath' })
-		expect(c.sql.prepare("SELECT id,page_id,current_revision_id FROM wiki_sections WHERE id='s1'").get()).toEqual({ id: 's1', page_id: 'page', current_revision_id: 'r1' })
-		expect(c.sql.prepare("SELECT id,content FROM wiki_revisions WHERE id='r1'").get()).toEqual({ id: 'r1', content: 'baseline' })
+		expect(c.sql.prepare("SELECT id,page_id FROM wiki_sections WHERE id='s1'").get()).toEqual({ id: 's1', page_id: 'page' })
+		expect(c.sql.prepare("SELECT id,current_revision_id FROM wiki_section_translations WHERE id='t-eng'").get()).toEqual({ id: 't-eng', current_revision_id: 'r-eng' })
+		expect(c.sql.prepare("SELECT id,content FROM wiki_revisions WHERE id='r-eng'").get()).toEqual({ id: 'r-eng', content: 'baseline' })
 		expect(c.sql.prepare('SELECT id,target_id,parent_id,author_token_hash FROM comments ORDER BY id').all()).toEqual([
 			{ id: 'comment', target_id: 'fgo:AbyssOfDeath', parent_id: null, author_token_hash: 'original-owner' },
 			{ id: 'reply', target_id: 'fgo:AbyssOfDeath', parent_id: 'comment', author_token_hash: 'reply-owner' }
 		])
-		expect(c.sql.prepare("SELECT section_id,source_path FROM wiki_section_sources WHERE id='source'").get()).toEqual({ section_id: 's1', source_path: 'static/mods/fgo/wiki/card.md' })
+		expect(c.sql.prepare("SELECT translation_id,source_path FROM wiki_section_sources WHERE id='source'").get()).toEqual({ translation_id: 't-eng', source_path: 'static/mods/fgo/wiki/card.md' })
 		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_identity_archives WHERE page_id='page'").get()?.n).toBe(0)
 		expect(c.sql.prepare('PRAGMA foreign_key_check').all()).toEqual([])
 	})
@@ -74,7 +75,7 @@ describe('catalog-based non-destructive identity migration', () => {
 			VALUES ('canonical','card','fgo:AbyssOfDeath','New author','new-owner','independent new discussion')`)
 		await migrateEntityIdentities(c.db, catalog)
 		expect(c.sql.prepare("SELECT reason FROM wiki_identity_archives WHERE page_id='page'").get()?.reason).toBe('canonical_destination_exists')
-		expect(c.sql.prepare("SELECT content FROM wiki_revisions WHERE id='r1'").get()?.content).toBe('baseline')
+		expect(c.sql.prepare("SELECT content FROM wiki_revisions WHERE id='r-eng'").get()?.content).toBe('baseline')
 		expect(c.sql.prepare("SELECT target_id FROM comments WHERE id='comment'").get()?.target_id).toBe('AbyssOfDeath')
 		expect(c.sql.prepare('SELECT COUNT(*) AS n FROM wiki_comment_identity_archives').get()?.n).toBe(2)
 		expect((await listComments(createCommentStore(c.db), { targetType: 'card', targetId: 'fgo:AbyssOfDeath' })).items.map((c) => c.id)).toEqual(['canonical'])
@@ -142,15 +143,15 @@ describe('catalog-based non-destructive identity migration', () => {
 		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_pages WHERE entity_id IN ('AbyssOfDeath','sts2:AbyssOfDeath')").get()?.n).toBe(2)
 		expect((await findPageByEntity(c.db, { type: 'card', id: 'sts2:AbyssOfDeath' }))?.mod_id).toBe('sts2')
 		expect((await listComments(createCommentStore(c.db), { targetType: 'card', targetId: 'AbyssOfDeath' })).items).toEqual([])
-		expect(c.sql.prepare("SELECT content FROM wiki_revisions WHERE id='r1'").get()?.content).toBe('baseline')
+		expect(c.sql.prepare("SELECT content FROM wiki_revisions WHERE id='r-eng'").get()?.content).toBe('baseline')
 	})
 	it('allows history reads while preventing publication into a quarantined section', async () => {
 		const c = setup('TeslaCoil'); await migrateEntityIdentities(c.db, catalog)
 		const store = createWikiEditStore(c.db)
-		expect(await store.listRevisions('s1', 10, 0)).toHaveLength(1)
-		await expect(publishRevision(store, { sectionId: 's1', expectedVersion: 1, content: 'misattributed', summary: '', editorId: null,
+		expect(await store.listRevisions('t-eng', 10, 0)).toHaveLength(1)
+		await expect(publishRevision(store, { translationId: 't-eng', expectedVersion: 1, title: 'Overview', content: 'misattributed', summary: '', editorId: null,
 			sourceType: 'community', sourceReference: null })).rejects.toMatchObject({ code: 'IDENTITY_ARCHIVED' })
-		expect(c.sql.prepare("SELECT content FROM wiki_revisions WHERE id='r1'").get()?.content).toBe('baseline')
+		expect(c.sql.prepare("SELECT content FROM wiki_revisions WHERE id='r-eng'").get()?.content).toBe('baseline')
 	})
 	it('confirms the real vanilla and built Fgo catalogs contain different TeslaCoil data', () => {
 		const base = JSON.parse(readFileSync('static/mods/sts2/cards.json', 'utf8')) as { id: string; cost: number }[]

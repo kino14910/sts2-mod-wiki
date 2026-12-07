@@ -1,5 +1,6 @@
 import type { CommentTargetType } from '#lib/comments'
 import { resolvePublicEntityRef, type EntityRef, type PageType, type RevisionSourceType } from '#lib/entities'
+import type { WikiLocale } from '#lib/wiki-locale'
 import { CommentError, COMMENT_RATE_LIMIT_PER_IP, COMMENT_RATE_LIMIT_PER_TOKEN } from './comment-service'
 import type {
 	CommentInsert,
@@ -8,22 +9,25 @@ import type {
 	ContentType,
 	SourceStatus,
 	SourceUpdateStatus,
+	TranslationStatus,
 	WikiPageRow,
 	WikiRevisionRow,
 	WikiSectionRow,
 	WikiSectionSourceRow,
-	WikiSourceUpdateRow
+	WikiSourceUpdateRow,
+	WikiTranslationRow
 } from './types'
 
 const PAGE_COLUMNS = 'id, mod_id, entity_type, entity_id, slug, page_type, created_at'
-const SECTION_COLUMNS =
-	'id, page_id, section_key, content_type, sort_order, current_revision_id, version, updated_at'
+const SECTION_COLUMNS = 'id, page_id, section_key, content_type, sort_order, heading_level, created_at, updated_at'
+const TRANSLATION_COLUMNS =
+	'id, section_id, locale, title, content, status, current_revision_id, version, created_at, updated_at'
 const REVISION_COLUMNS =
-	'id, section_id, revision_no, parent_revision_id, content, summary, editor_id, source_type, source_reference, created_at'
+	'id, translation_id, revision_no, parent_revision_id, title, content, summary, editor_id, source_type, source_reference, created_at'
 const SOURCE_COLUMNS =
-	'id, section_id, source_type, source_path, source_hash, source_content, source_mod_version, source_status, last_synced_at, created_at, updated_at'
+	'id, translation_id, source_type, source_path, source_hash, source_content, source_mod_version, source_status, last_synced_at, created_at, updated_at'
 const UPDATE_COLUMNS =
-	'id, source_id, section_id, base_content, current_content, incoming_content, base_hash, incoming_hash, incoming_mod_version, status, reviewed_by, review_note, created_at, reviewed_at, published_revision_id'
+	'id, source_id, translation_id, base_content, current_content, incoming_content, base_hash, incoming_hash, incoming_mod_version, status, reviewed_by, review_note, created_at, reviewed_at, published_revision_id'
 const COMMENT_COLUMNS =
 	'id, target_type, target_id, parent_id, author_name, author_user_id, author_avatar_url, author_token_hash, author_ip_hash, content, status, created_at, updated_at'
 
@@ -38,9 +42,10 @@ export interface PageInsert {
 
 export interface RevisionInsert {
 	id: string
-	sectionId: string
+	translationId: string
 	revisionNo: number
 	parentRevisionId: string | null
+	title: string
 	content: string
 	summary: string
 	editorId: string | null
@@ -48,9 +53,18 @@ export interface RevisionInsert {
 	sourceReference?: string | null
 }
 
-export interface SourceInsert {
+export interface TranslationInsert {
 	id: string
 	sectionId: string
+	locale: WikiLocale
+	title: string
+	content: string
+	status: TranslationStatus
+}
+
+export interface SourceInsert {
+	id: string
+	translationId: string
 	sourcePath: string
 	sourceHash: string
 	sourceContent: string
@@ -60,7 +74,7 @@ export interface SourceInsert {
 export interface SourceUpdateInsert {
 	id: string
 	sourceId: string
-	sectionId: string
+	translationId: string
 	baseContent: string
 	currentContent: string
 	incomingContent: string
@@ -112,6 +126,16 @@ export async function listSectionsByPage(
 	return results
 }
 
+export async function findSectionById(
+	db: WikiDatabase,
+	sectionId: string
+): Promise<WikiSectionRow | null> {
+	return db
+		.prepare(`SELECT ${SECTION_COLUMNS} FROM wiki_sections WHERE id = ? LIMIT 1`)
+		.bind(sectionId)
+		.first<WikiSectionRow>()
+}
+
 export async function findSectionByKey(
 	db: WikiDatabase,
 	pageId: string,
@@ -123,6 +147,91 @@ export async function findSectionByKey(
 		)
 		.bind(pageId, sectionKey)
 		.first<WikiSectionRow>()
+}
+
+/** One query for every translation of a page in a single locale, joined with its head revision. */
+export async function listTranslationsByPage(
+	db: WikiDatabase,
+	pageId: string,
+	locale: WikiLocale
+): Promise<WikiTranslationRow[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT t.id, t.section_id, t.locale, t.title, t.content, t.status, t.current_revision_id, t.version,
+				t.created_at, t.updated_at
+			FROM wiki_section_translations t
+			JOIN wiki_sections s ON s.id = t.section_id
+			WHERE s.page_id = ? AND t.locale = ?`
+		)
+		.bind(pageId, locale)
+		.all<WikiTranslationRow>()
+	return results
+}
+
+export async function listLocalesByPage(
+	db: WikiDatabase,
+	pageId: string
+): Promise<{ section_id: string; locale: WikiLocale }[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT t.section_id, t.locale FROM wiki_section_translations t
+			JOIN wiki_sections s ON s.id = t.section_id WHERE s.page_id = ?`
+		)
+		.bind(pageId)
+		.all<{ section_id: string; locale: WikiLocale }>()
+	return results
+}
+
+export async function countPendingProposalsByPage(
+	db: WikiDatabase,
+	pageId: string
+): Promise<{ translation_id: string; total: number }[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT p.translation_id, COUNT(*) AS total FROM wiki_edit_proposals p
+			JOIN wiki_section_translations t ON t.id = p.translation_id
+			JOIN wiki_sections s ON s.id = t.section_id
+			WHERE s.page_id = ? AND p.status IN ('pending', 'conflict') GROUP BY p.translation_id`
+		)
+		.bind(pageId)
+		.all<{ translation_id: string; total: number }>()
+	return results
+}
+
+export async function findTranslation(
+	db: WikiDatabase,
+	translationId: string
+): Promise<WikiTranslationRow | null> {
+	return db
+		.prepare(`SELECT ${TRANSLATION_COLUMNS} FROM wiki_section_translations WHERE id = ? LIMIT 1`)
+		.bind(translationId)
+		.first<WikiTranslationRow>()
+}
+
+export async function findTranslationBySectionLocale(
+	db: WikiDatabase,
+	sectionId: string,
+	locale: WikiLocale
+): Promise<WikiTranslationRow | null> {
+	return db
+		.prepare(
+			`SELECT ${TRANSLATION_COLUMNS} FROM wiki_section_translations WHERE section_id = ? AND locale = ? LIMIT 1`
+		)
+		.bind(sectionId, locale)
+		.first<WikiTranslationRow>()
+}
+
+export async function listTranslationsBySection(
+	db: WikiDatabase,
+	sectionId: string
+): Promise<WikiTranslationRow[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT ${TRANSLATION_COLUMNS} FROM wiki_section_translations WHERE section_id = ? ORDER BY locale`
+		)
+		.bind(sectionId)
+		.all<WikiTranslationRow>()
+	return results
 }
 
 export async function findRevisionsByIds(
@@ -138,25 +247,25 @@ export async function findRevisionsByIds(
 	return new Map(results.map((row) => [row.id, row]))
 }
 
-export async function listRevisionsBySection(
+export async function listRevisionsByTranslation(
 	db: WikiDatabase,
-	sectionId: string,
+	translationId: string,
 	limit = 50,
 	offset = 0
 ): Promise<WikiRevisionRow[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT ${REVISION_COLUMNS} FROM wiki_revisions WHERE section_id = ? ORDER BY revision_no DESC LIMIT ? OFFSET ?`
+			`SELECT ${REVISION_COLUMNS} FROM wiki_revisions WHERE translation_id = ? ORDER BY revision_no DESC LIMIT ? OFFSET ?`
 		)
-		.bind(sectionId, limit, offset)
+		.bind(translationId, limit, offset)
 		.all<WikiRevisionRow>()
 	return results
 }
 
-export async function maxRevisionNo(db: WikiDatabase, sectionId: string): Promise<number> {
+export async function maxRevisionNo(db: WikiDatabase, translationId: string): Promise<number> {
 	const row = await db
-		.prepare('SELECT COALESCE(MAX(revision_no), 0) AS value FROM wiki_revisions WHERE section_id = ?')
-		.bind(sectionId)
+		.prepare('SELECT COALESCE(MAX(revision_no), 0) AS value FROM wiki_revisions WHERE translation_id = ?')
+		.bind(translationId)
 		.first<{ value: number }>()
 	return Number(row?.value ?? 0)
 }
@@ -185,26 +294,40 @@ export async function insertSection(
 		key: string
 		contentType: ContentType
 		sortOrder: number
+		headingLevel?: number
 	}
 ): Promise<void> {
 	await db
 		.prepare(
-			'INSERT INTO wiki_sections (id, page_id, section_key, content_type, sort_order) VALUES (?, ?, ?, ?, ?)'
+			'INSERT INTO wiki_sections (id, page_id, section_key, content_type, sort_order, heading_level) VALUES (?, ?, ?, ?, ?, ?)'
 		)
-		.bind(input.id, input.pageId, input.key, input.contentType, input.sortOrder)
+		.bind(input.id, input.pageId, input.key, input.contentType, input.sortOrder, input.headingLevel ?? 2)
+		.run()
+}
+
+export async function insertTranslation(
+	db: WikiDatabase,
+	input: TranslationInsert
+): Promise<void> {
+	await db
+		.prepare(
+			'INSERT INTO wiki_section_translations (id, section_id, locale, title, content, status) VALUES (?, ?, ?, ?, ?, ?)'
+		)
+		.bind(input.id, input.sectionId, input.locale, input.title, input.content, input.status)
 		.run()
 }
 
 export async function insertRevision(db: WikiDatabase, input: RevisionInsert): Promise<void> {
 	await db
 		.prepare(
-			'INSERT INTO wiki_revisions (id, section_id, revision_no, parent_revision_id, content, summary, editor_id, source_type, source_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+			'INSERT INTO wiki_revisions (id, translation_id, revision_no, parent_revision_id, title, content, summary, editor_id, source_type, source_reference) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
 		)
 		.bind(
 			input.id,
-			input.sectionId,
+			input.translationId,
 			input.revisionNo,
 			input.parentRevisionId,
+			input.title,
 			input.content,
 			input.summary,
 			input.editorId,
@@ -217,15 +340,20 @@ export async function insertRevision(db: WikiDatabase, input: RevisionInsert): P
 // A conditional UPDATE that affects zero rows is not an error in database, so callers must inspect `changes`.
 export async function linkCurrentRevision(
 	db: WikiDatabase,
-	sectionId: string,
+	translationId: string,
 	expectedVersion: number,
-	revisionId: string
+	revisionId: string,
+	title: string,
+	content: string,
+	status: TranslationStatus
 ): Promise<number> {
 	const result = await db
 		.prepare(
-			'UPDATE wiki_sections SET current_revision_id = ?, version = version + 1, updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\') WHERE id = ? AND version = ?'
+			`UPDATE wiki_section_translations SET current_revision_id = ?, title = ?, content = ?, status = ?,
+			version = version + 1, updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now')
+			WHERE id = ? AND version = ?`
 		)
-		.bind(revisionId, sectionId, expectedVersion)
+		.bind(revisionId, title, content, status, translationId, expectedVersion)
 		.run()
 	return Number(result.meta?.changes ?? 0)
 }
@@ -235,6 +363,7 @@ export interface SourceOverviewRow extends WikiSectionSourceRow {
 	page_id: string
 	slug: string
 	mod_id: string | null
+	locale: WikiLocale
 	version: number
 	current_revision_id: string | null
 	current_content: string | null
@@ -245,14 +374,15 @@ export async function listSourceOverviewRows(
 ): Promise<SourceOverviewRow[]> {
 	const { results } = await db
 		.prepare(
-			`SELECT src.id, src.section_id, src.source_type, src.source_path, src.source_hash, src.source_content,
+			`SELECT src.id, src.translation_id, src.source_type, src.source_path, src.source_hash, src.source_content,
 				src.source_mod_version, src.source_status, src.last_synced_at, src.created_at, src.updated_at,
-				sec.section_key, sec.page_id, sec.version, sec.current_revision_id,
+				sec.section_key, sec.page_id, tr.locale, tr.version, tr.current_revision_id,
 				p.slug, p.mod_id, rev.content AS current_content
 			FROM wiki_section_sources src
-			JOIN wiki_sections sec ON sec.id = src.section_id
+			JOIN wiki_section_translations tr ON tr.id = src.translation_id
+			JOIN wiki_sections sec ON sec.id = tr.section_id
 			JOIN wiki_pages p ON p.id = sec.page_id
-			LEFT JOIN wiki_revisions rev ON rev.id = sec.current_revision_id
+			LEFT JOIN wiki_revisions rev ON rev.id = tr.current_revision_id
 			ORDER BY src.source_path`
 		)
 		.all<SourceOverviewRow>()
@@ -269,13 +399,13 @@ export async function findSourceByPath(
 		.first<WikiSectionSourceRow>()
 }
 
-export async function findSourceBySection(
+export async function findSourceByTranslation(
 	db: WikiDatabase,
-	sectionId: string
+	translationId: string
 ): Promise<WikiSectionSourceRow | null> {
 	return db
-		.prepare(`SELECT ${SOURCE_COLUMNS} FROM wiki_section_sources WHERE section_id = ? LIMIT 1`)
-		.bind(sectionId)
+		.prepare(`SELECT ${SOURCE_COLUMNS} FROM wiki_section_sources WHERE translation_id = ? LIMIT 1`)
+		.bind(translationId)
 		.first<WikiSectionSourceRow>()
 }
 
@@ -289,11 +419,11 @@ export async function listSources(db: WikiDatabase): Promise<WikiSectionSourceRo
 export async function insertSource(db: WikiDatabase, input: SourceInsert): Promise<void> {
 	await db
 		.prepare(
-			'INSERT INTO wiki_section_sources (id, section_id, source_path, source_hash, source_content, source_mod_version) VALUES (?, ?, ?, ?, ?, ?)'
+			'INSERT INTO wiki_section_sources (id, translation_id, source_path, source_hash, source_content, source_mod_version) VALUES (?, ?, ?, ?, ?, ?)'
 		)
 		.bind(
 			input.id,
-			input.sectionId,
+			input.translationId,
 			input.sourcePath,
 			input.sourceHash,
 			input.sourceContent,
@@ -306,6 +436,7 @@ export async function updateSourceSync(
 	db: WikiDatabase,
 	id: string,
 	input: {
+		path?: string
 		hash: string
 		content: string
 		modVersion: string | null
@@ -314,9 +445,11 @@ export async function updateSourceSync(
 ): Promise<void> {
 	await db
 		.prepare(
-			'UPDATE wiki_section_sources SET source_hash = ?, source_content = ?, source_mod_version = ?, source_status = ?, last_synced_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\'), updated_at = strftime(\'%Y-%m-%dT%H:%M:%fZ\', \'now\') WHERE id = ?'
+			`UPDATE wiki_section_sources SET source_path = COALESCE(?, source_path), source_hash = ?, source_content = ?,
+			source_mod_version = ?, source_status = ?, last_synced_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now'),
+			updated_at = strftime('%Y-%m-%dT%H:%M:%fZ', 'now') WHERE id = ?`
 		)
-		.bind(input.hash, input.content, input.modVersion, input.status, id)
+		.bind(input.path ?? null, input.hash, input.content, input.modVersion, input.status, id)
 		.run()
 }
 
@@ -339,12 +472,12 @@ export async function insertSourceUpdate(
 ): Promise<void> {
 	await db
 		.prepare(
-			'INSERT INTO wiki_source_updates (id, source_id, section_id, base_content, current_content, incoming_content, base_hash, incoming_hash, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+			'INSERT INTO wiki_source_updates (id, source_id, translation_id, base_content, current_content, incoming_content, base_hash, incoming_hash, status) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
 		)
 		.bind(
 			input.id,
 			input.sourceId,
-			input.sectionId,
+			input.translationId,
 			input.baseContent,
 			input.currentContent,
 			input.incomingContent,
@@ -396,6 +529,39 @@ export async function listSourceUpdates(
 		)
 		.bind(limit)
 		.all<WikiSourceUpdateRow>()
+	return results
+}
+
+export interface SourceUpdateOverviewRow extends WikiSourceUpdateRow {
+	locale: WikiLocale
+	section_key: string
+	page_id: string
+	slug: string
+	mod_id: string | null
+	source_path: string
+}
+
+export async function listSourceUpdateOverviewRows(
+	db: WikiDatabase,
+	limit = 50,
+	pageId?: string | null
+): Promise<SourceUpdateOverviewRow[]> {
+	const { results } = await db
+		.prepare(
+			`SELECT u.id, u.source_id, u.translation_id, u.base_content, u.current_content, u.incoming_content,
+				u.base_hash, u.incoming_hash, u.incoming_mod_version, u.status, u.reviewed_by, u.review_note,
+				u.created_at, u.reviewed_at, u.published_revision_id,
+				tr.locale, sec.section_key, sec.page_id, p.slug, p.mod_id, src.source_path
+			FROM wiki_source_updates u
+			JOIN wiki_section_translations tr ON tr.id = u.translation_id
+			JOIN wiki_sections sec ON sec.id = tr.section_id
+			JOIN wiki_pages p ON p.id = sec.page_id
+			JOIN wiki_section_sources src ON src.id = u.source_id
+			WHERE (? IS NULL OR sec.page_id = ?)
+			ORDER BY u.created_at DESC LIMIT ?`
+		)
+		.bind(pageId ?? null, pageId ?? null, limit)
+		.all<SourceUpdateOverviewRow>()
 	return results
 }
 
@@ -452,9 +618,7 @@ export function createCommentStore(db: WikiDatabase): CommentStore {
 			if (parentIds.length === 0) return []
 			const placeholders = parentIds.map(() => '?').join(', ')
 			const { results } = await db
-				.prepare(
-					`SELECT ${COMMENT_COLUMNS} FROM comments WHERE parent_id IN (${placeholders}) ORDER BY created_at, id`
-				)
+				.prepare(`SELECT ${COMMENT_COLUMNS} FROM comments WHERE parent_id IN (${placeholders}) ORDER BY created_at, id`)
 				.bind(...parentIds)
 				.all<CommentRow>()
 			return results

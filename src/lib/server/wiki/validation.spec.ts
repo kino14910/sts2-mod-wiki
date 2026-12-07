@@ -23,9 +23,14 @@ describe('mod wiki input validation', () => {
 		expect(isValidPageSlug('index/')).toBe(false)
 	})
 
-	it('only accepts relative markdown paths inside static/mods/{id}/wiki', () => {
+	it('only accepts locale-scoped content paths and legacy mod wiki paths', () => {
+		expect(isSafeSourcePath('content/wiki/cards/bash/eng/overview.md')).toBe(true)
+		expect(isSafeSourcePath('content/wiki/powers/VulnerablePower/zhs/document.json')).toBe(true)
+		expect(isSafeSourcePath('content/wiki/mods/sts2/index/eng/overview.md')).toBe(true)
+		expect(isSafeSourcePath('content/wiki/cards/bash/overview.md')).toBe(false)
+		expect(isSafeSourcePath('content/wiki/cards/bash/jpn/overview.md')).toBe(false)
+		expect(isSafeSourcePath('content/wiki/cards/bash/eng/../../secret.md')).toBe(false)
 		expect(isSafeSourcePath('static/mods/sts2/wiki/index/overview.md')).toBe(true)
-		expect(isSafeSourcePath('static/mods/sts2/wiki/characters/nero/strategy.md')).toBe(true)
 		expect(isSafeSourcePath('static/mods/sts2/wiki/../../secret.md')).toBe(false)
 		expect(isSafeSourcePath('/etc/passwd.md')).toBe(false)
 		expect(isSafeSourcePath('static/mods/sts2/wiki/index/overview.txt')).toBe(false)

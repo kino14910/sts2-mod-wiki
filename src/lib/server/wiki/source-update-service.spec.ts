@@ -8,24 +8,25 @@ const connections: ReturnType<typeof sqliteDb>[] = []
 afterEach(() => { for (const c of connections.splice(0)) c.close() })
 function setup() {
 	const c = sqliteDb(); connections.push(c); seedSection(c.sql)
-	c.sql.exec(`UPDATE wiki_revisions SET content = 'community edit' WHERE id = 'r1';
-		INSERT INTO wiki_section_sources (id, section_id, source_path, source_hash, source_content) VALUES
-		('source', 's1', 'content/wiki/sts2/index/overview.md', 'sha256:v1', 'upstream v1');
-		INSERT INTO wiki_source_updates (id, source_id, section_id, base_content, current_content, incoming_content, base_hash, incoming_hash, status)
-		VALUES ('upd-1', 'source', 's1', 'upstream v1', 'community edit', 'upstream v2', 'sha256:v1', 'sha256:v2', 'conflict');`)
+	c.sql.exec(`UPDATE wiki_revisions SET content = 'community edit' WHERE id = 'r-eng';
+		UPDATE wiki_section_translations SET content = 'community edit' WHERE id = 't-eng';
+		INSERT INTO wiki_section_sources (id, translation_id, source_path, source_hash, source_content) VALUES
+		('source', 't-eng', 'content/wiki/cards/bash/eng/overview.md', 'sha256:v1', 'upstream v1');
+		INSERT INTO wiki_source_updates (id, source_id, translation_id, base_content, current_content, incoming_content, base_hash, incoming_hash, status)
+		VALUES ('upd-1', 'source', 't-eng', 'upstream v1', 'community edit', 'upstream v2', 'sha256:v1', 'sha256:v2', 'conflict');`)
 	return c
 }
 describe('mod upstream conflict resolution', () => {
 	it('computes upstream and community-facing diffs', async () => {
 		const c = setup(), detail = await getSourceUpdateDetail(c.db, 'upd-1')
-		expect(detail).toMatchObject({ hasCommunityDrift: true, currentVersion: 1, sourcePath: 'content/wiki/sts2/index/overview.md' })
+		expect(detail).toMatchObject({ hasCommunityDrift: true, currentVersion: 1, locale: 'eng', translationId: 't-eng', sectionKey: 'overview', sourcePath: 'content/wiki/cards/bash/eng/overview.md' })
 		expect(detail?.upstreamDiff.additions).toBe(1)
 		expect(detail?.conflictDiff.additions).toBe(1)
 	})
 	it('requires the source review permission on the server', async () => {
 		const c = setup()
 		await expect(resolveSourceUpdate(c.db, { id: 'upd-1', decision: 'approve', baseVersion: 1, actor: member })).rejects.toMatchObject({ status: 403 })
-		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_revisions WHERE section_id='s1'").get()?.n).toBe(1)
+		expect(c.sql.prepare("SELECT COUNT(*) AS n FROM wiki_revisions WHERE translation_id='t-eng'").get()?.n).toBe(1)
 	})
 	it('approval publishes a new revision, refreshes the source and records the reviewer', async () => {
 		const c = setup(), detail = await resolveSourceUpdate(c.db, { id: 'upd-1', decision: 'approve', baseVersion: 1, note: 'checked upstream', actor: admin })

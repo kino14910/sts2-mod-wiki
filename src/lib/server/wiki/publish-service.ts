@@ -4,8 +4,9 @@ import type { PublishInput, WikiEditStore } from './collaboration-types'
 import { validateSectionContent } from './content-validation'
 
 export interface PublishRevisionInput {
-	sectionId: string
+	translationId: string
 	expectedVersion: number
+	title: string
 	content: string
 	summary: string
 	editorId: string | null
@@ -26,17 +27,17 @@ export interface PublishedRevision {
 }
 
 /**
- * Single publishing path for direct edits, approved proposals, rollbacks and (future) upstream
- * approvals. The section version is the optimistic lock; a failure leaves no published revision.
+ * Single publishing path for direct edits, approved proposals, rollbacks and upstream
+ * approvals. The translation version is the optimistic lock; a failure leaves no published revision.
  */
 export async function publishRevision(
 	store: WikiEditStore,
 	input: PublishRevisionInput
 ): Promise<PublishedRevision> {
-	const section = await store.findSection(input.sectionId)
-	if (!section) throw new WikiCollaborationError(404, 'Section not found', 'SECTION_NOT_FOUND')
-	validateSectionContent(section, input.content)
-	if (section.version !== input.expectedVersion)
+	const translation = await store.findTranslation(input.translationId)
+	if (!translation) throw new WikiCollaborationError(404, 'Translation not found', 'TRANSLATION_NOT_FOUND')
+	validateSectionContent(translation, input.content)
+	if (translation.version !== input.expectedVersion)
 		throw new WikiCollaborationError(
 			409,
 			'Section changed while editing; reload and retry',
@@ -44,13 +45,14 @@ export async function publishRevision(
 		)
 
 	const createdAt = input.createdAt ?? new Date().toISOString()
-	const revisionNo = (await store.maxRevisionNo(input.sectionId)) + 1
+	const revisionNo = (await store.maxRevisionNo(input.translationId)) + 1
 	const revisionId = crypto.randomUUID()
 	const result = await store.publish({
 		revisionId,
-		sectionId: input.sectionId,
+		translationId: input.translationId,
 		revisionNo,
-		parentRevisionId: section.currentRevisionId,
+		parentRevisionId: translation.currentRevisionId,
+		title: input.title,
 		content: input.content,
 		summary: input.summary,
 		editorId: input.editorId,
@@ -61,7 +63,7 @@ export async function publishRevision(
 		proposalId: input.proposalId ?? null,
 		reviewNote: input.reviewNote ?? null,
 		actorId: input.actorId ?? null,
-		action: input.action ?? 'wiki.section.publish',
+		action: input.action ?? 'wiki.translation.publish',
 		sourceUpdate: input.sourceUpdate
 	})
 	if (!result.published)

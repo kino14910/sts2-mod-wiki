@@ -1,9 +1,11 @@
 import { DatabaseSync } from 'node:sqlite'
-import { readFileSync, readdirSync } from 'node:fs'
-import { resolve } from 'node:path'
+import { readFileSync } from 'node:fs'
+import { fileURLToPath } from 'node:url'
+
+const SCHEMA = fileURLToPath(new URL('./schema.sql', import.meta.url))
 
 /** Executes the production SQL, with immediate foreign keys and transactional database batches. */
-export function sqliteDb(options: { migrations?: boolean } = {}) {
+export function sqliteDb() {
 	const sql = new DatabaseSync(':memory:')
 	sql.exec('PRAGMA foreign_keys = ON')
 	const state: { beforeBatch?: () => void | Promise<void>; afterBatch?: () => void | Promise<void> } = {}
@@ -39,9 +41,7 @@ export function sqliteDb(options: { migrations?: boolean } = {}) {
 			return results
 		}
 	}
-	if (options.migrations !== false)
-		for (const file of readdirSync(resolve('migrations')).filter((name) => name.endsWith('.sql')).sort())
-			sql.exec(readFileSync(resolve('migrations', file), 'utf8'))
+	sql.exec(readFileSync(SCHEMA, 'utf8'))
 	return { db: db as unknown as WikiDatabase, sql, state, close: () => sql.close() }
 }
 
@@ -50,6 +50,11 @@ export function seedSection(sql: DatabaseSync) {
 		('u-member', 'member', 'Member', 'member@qq.com', 'member'), ('u-mod', 'moderator', 'Moderator', 'moderator@qq.com', 'moderator');
 		INSERT INTO wiki_pages (id, entity_type, entity_id, slug) VALUES ('page', 'card', 'Bash', 'card:Bash');
 		INSERT INTO wiki_sections (id, page_id, section_key) VALUES ('s1', 'page', 'overview');
-		INSERT INTO wiki_revisions (id, section_id, revision_no, content) VALUES ('r1', 's1', 1, 'baseline');
-		UPDATE wiki_sections SET version = 1, current_revision_id = 'r1' WHERE id = 's1';`)
+		INSERT INTO wiki_section_translations (id, section_id, locale, title, content, status, version)
+			VALUES ('t-eng', 's1', 'eng', 'Overview', 'baseline', 'published', 1),
+				('t-zhs', 's1', 'zhs', '概述', '基线', 'published', 1);
+		INSERT INTO wiki_revisions (id, translation_id, revision_no, title, content) VALUES
+			('r-eng', 't-eng', 1, 'Overview', 'baseline'), ('r-zhs', 't-zhs', 1, '概述', '基线');
+		UPDATE wiki_section_translations SET current_revision_id = 'r-eng' WHERE id = 't-eng';
+		UPDATE wiki_section_translations SET current_revision_id = 'r-zhs' WHERE id = 't-zhs';`)
 }
