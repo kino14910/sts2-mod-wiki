@@ -14,7 +14,7 @@ export const POST: RequestHandler = async ({ params, request, locals }) => {
 	const body = await readJsonBody(request)
 	try {
 		const result = await revertToRevision(createWikiEditStore(db), {
-			sectionId: params.id,
+			translationId: params.id,
 			revisionId: String(body.revisionId ?? ''),
 			baseVersion: body.baseVersion,
 			summary: body.summary,

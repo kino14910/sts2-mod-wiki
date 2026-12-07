@@ -13,7 +13,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		.split(',')
 		.filter((value): value is ProposalStatus => (ALLOWED as readonly string[]).includes(value))
 	const items = await listProposals(createWikiEditStore(collaborationDb(locals)), {
-		sectionId: params.id,
+		translationId: params.id,
 		submittedBy: viewer.reviewer ? null : viewer.actor.userId,
 		status: requested.length ? requested : ['pending'],
 		limit: Number(url.searchParams.get('limit') ?? 20)

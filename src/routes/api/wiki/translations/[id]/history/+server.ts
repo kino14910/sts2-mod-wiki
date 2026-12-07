@@ -1,7 +1,7 @@
 import { json } from '@sveltejs/kit'
 import { collaborationDb } from '#lib/server/wiki/api-helpers'
 import { createWikiEditStore } from '#lib/server/wiki/collaboration-repository'
-import { getRevisionDiff, listSectionHistory } from '#lib/server/wiki/history-service'
+import { getRevisionDiff, listTranslationHistory } from '#lib/server/wiki/history-service'
 import type { RequestHandler } from './$types'
 
 export const GET: RequestHandler = async ({ params, url, locals }) => {
@@ -11,7 +11,7 @@ export const GET: RequestHandler = async ({ params, url, locals }) => {
 		const diff = await getRevisionDiff(store, params.id, revisionId)
 		return json({ diff })
 	}
-	const items = await listSectionHistory(
+	const items = await listTranslationHistory(
 		store,
 		params.id,
 		Number(url.searchParams.get('limit') ?? 30),
