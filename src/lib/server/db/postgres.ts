@@ -50,6 +50,8 @@ export function translate(sql: string, previousChanges: number): { sql: string; 
 		.replace(/strftime\('%Y-%m-%dT%H:%M:%fZ',\s*'now',\s*'-60 seconds'\)/g, `to_char((now() - interval '60 seconds') AT TIME ZONE 'UTC', '${UTC_FORMAT}')`)
 		.replace(/strftime\('%Y-%m-%dT%H:%M:%fZ',\s*updated_at,\s*'\+0\.001 seconds'\)/g, `to_char((updated_at::timestamp + interval '1 millisecond') AT TIME ZONE 'UTC', '${UTC_FORMAT}')`)
 		.replace(/strftime\('%Y-%m-%dT%H:%M:%fZ',\s*'now'\)/g, `to_char(now() AT TIME ZONE 'UTC', '${UTC_FORMAT}')`)
+		// Postgres folds unquoted identifiers to lowercase; keep store aliases camelCase.
+		.replace(/\bAS\s+([a-z_][A-Za-z0-9_]*[A-Z][A-Za-z0-9_]*)\b/g, 'AS "$1"')
 		.replace(/ IS \?/g, ' IS NOT DISTINCT FROM ?')
 		.replace(/(\?)\s+IS\s+NULL/g, '$1::text IS NULL')
 		.replace(/WHERE \(\? OR role != 'admin'/g, "WHERE (?::boolean OR role != 'admin'")

@@ -44,6 +44,16 @@ describe('Postgres database compatibility translation', () => {
 		expect(json.sql).toContain("(l.metadata_json ->> 'userId')")
 	})
 
+	it('preserves camelCase aliases that Postgres would otherwise lowercase', () => {
+		const result = translate(
+			'SELECT t.section_id AS sectionId, t.current_revision_id AS currentRevisionId, s.content_type AS contentType FROM wiki_section_translations t',
+			0
+		)
+		expect(result.sql).toContain('AS "sectionId"')
+		expect(result.sql).toContain('AS "currentRevisionId"')
+		expect(result.sql).toContain('AS "contentType"')
+	})
+
 	it('turns INSERT OR IGNORE into a conflict-safe insert', () => {
 		const result = translate('INSERT OR IGNORE INTO users (id) VALUES (?)', 0)
 		expect(result.sql).toBe('INSERT INTO users (id) VALUES ($1) ON CONFLICT DO NOTHING')

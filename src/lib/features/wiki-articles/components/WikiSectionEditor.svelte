@@ -51,11 +51,13 @@
 				method: 'POST', headers: { 'content-type': 'application/json' },
 				body: JSON.stringify({ title, content: draft, baseVersion: submittedBase.version, summary })
 			})
-			const body = await response.json().catch(() => null) as (TranslationEditResult & { message?: string }) | null
+			const body = await response.json().catch(() => null) as (TranslationEditResult & { message?: string; code?: string }) | null
 			if (!response.ok) {
-				conflict = response.status === 409
+				conflict = response.status === 409 && body?.code === 'VERSION_CONFLICT'
 				if (conflict) { errorMessage = ui.conflict; await onRefresh(); comparing = true }
-				else errorMessage = response.status === 401 ? ui.sessionExpired : body?.message ?? ui.error
+				else if (response.status === 401) errorMessage = ui.sessionExpired
+				else if (response.status === 409 && body?.code === 'IDENTITY_ARCHIVED') errorMessage = ui.identityArchived
+				else errorMessage = body?.message ?? ui.error
 				return
 			}
 			if (!body || (body.kind !== 'published' && body.kind !== 'proposed')) throw new Error(ui.error)

@@ -12,7 +12,7 @@ export function collaborationActor(locals: App.Locals): MaybeActor {
 }
 
 export function collaborationFail(cause: unknown): never {
-	if (cause instanceof WikiCollaborationError) error(cause.status, cause.message)
+	if (cause instanceof WikiCollaborationError) error(cause.status, cause.message, { code: cause.code })
 	throw cause
 }
 
