@@ -1,5 +1,6 @@
 // Shared wiki collaboration contracts. Server imports only; no runtime dependencies.
 import type { RevisionSourceType } from '#lib/entities'
+import type { WikiLocale } from '#lib/wiki-locale'
 
 export type ProposalStatus = 'pending' | 'approved' | 'rejected' | 'conflict' | 'withdrawn'
 export type SourceUpdateStatus = ProposalStatus
@@ -21,9 +22,11 @@ export interface DiffResult {
 
 export interface RevisionView {
 	id: string
-	sectionId: string
+	translationId: string
+	locale: WikiLocale
 	revisionNo: number
 	parentRevisionId: string | null
+	title: string
 	content: string
 	summary: string
 	editorId: string | null
@@ -35,11 +38,15 @@ export interface RevisionView {
 
 export interface ProposalView {
 	id: string
+	translationId: string
 	sectionId: string
 	sectionKey: string
+	locale: WikiLocale
 	baseRevisionId: string | null
 	baseVersion: number
+	proposedTitle: string
 	proposedContent: string
+	currentTitle: string
 	currentContent: string
 	summary: string
 	submittedBy: string
@@ -55,9 +62,11 @@ export interface ProposalView {
 	diff: DiffResult | null
 }
 
-export interface SectionEditResult {
+export interface TranslationEditResult {
 	kind: 'published' | 'proposed'
+	translationId: string
 	sectionId: string
+	locale: WikiLocale
 	version: number
 	revisionId: string | null
 	proposalId: string | null

@@ -12,30 +12,12 @@ import {
 	type WikiEntry
 } from './power-references'
 import { powerHrefByName } from './wiki-links'
-import raw from './power-wiki.json'
-import zhMirror from './power-wiki.zh.json'
 import tooltips from './wiki-tooltips.json'
 import { KEYWORD_ALIASES, POWER_ALIASES } from './wiki-aliases'
 import { scopedEntityKey } from './entities'
 import { publicEntityId } from '../entity-identity.ts'
 
 export type { WikiDetails, WikiEntry, WikiGroup } from './power-references'
-
-const POWER_WIKI_ZH = zhMirror as Record<string, Partial<WikiPage>>
-
-/** Overlay the Chinese mirror onto an English wiki page when the locale is zhs. */
-export function localizePowerWiki(page: WikiPage, id: string, locale: string): WikiPage {
-	if (locale !== 'zhs') return page
-	const zh = POWER_WIKI_ZH[id]
-	if (!zh) return page
-	return {
-		title: zh.title ?? page.title,
-		stackType: zh.stackType ?? page.stackType,
-		text: zh.text ?? page.text,
-		order: zh.order ?? page.order,
-		effectsImmune: zh.effectsImmune ?? page.effectsImmune
-	}
-}
 
 /** Narrative-only wiki page; sources / interactions live in each mod's powers.json. */
 export interface WikiPage {
@@ -45,8 +27,6 @@ export interface WikiPage {
 	order: string[]
 	effectsImmune: string[]
 }
-
-export const POWER_WIKI = raw as unknown as Record<string, WikiPage>
 
 /** English-name index of every entity reachable from a power reference. */
 export const WIKI_ENTRIES: Map<string, WikiEntry> = (() => {

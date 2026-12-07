@@ -1,4 +1,5 @@
 import type { RelicWikiCell, RelicWikiTable, RelicWikiToken } from '#lib/data/relic-wiki'
+import { DEFAULT_WIKI_LOCALE, normalizeWikiLocale, type WikiLocale } from '#lib/wiki-locale'
 
 /** Content contracts contain no presentation classes or component references. */
 export interface ArticleListItem {
@@ -31,23 +32,55 @@ export interface ArticleContent {
 	lang?: string
 }
 
+export type TranslationStatus = 'draft' | 'published'
+
+/** One language version of a section, flattened for rendering and editing. */
 export interface PublishedSection {
 	key: string
-	sectionId: string | null
+	sectionId: string
+	translationId: string
+	locale: WikiLocale
 	contentType: string
+	title: string
 	content: string
+	status: TranslationStatus
 	version: number
-	sortOrder?: number
-	revisionId?: string | null
+	sortOrder: number
+	revisionId: string | null
+	availableLocales: WikiLocale[]
+	pendingProposals: number
+}
+
+/** Language-neutral section plus its translation in the requested locale (null when missing). */
+export interface SectionView {
+	key: string
+	sectionId: string
+	contentType: string
+	sortOrder: number
+	headingLevel: number
+	translation: {
+		id: string
+		locale: WikiLocale
+		title: string
+		content: string
+		status: TranslationStatus
+		version: number
+		revisionId: string | null
+	} | null
+	availableLocales: WikiLocale[]
+	pendingProposals: number
 }
 
 export interface ArticleSection extends ArticleSectionContent {
+	sectionId: string | null
+	availableLocales: WikiLocale[]
+	pendingProposals: number
 	published: PublishedSection | null
 }
 
-export interface ArticleView extends Omit<ArticleContent, 'sections'> {
+export interface ArticleView extends Omit<ArticleContent, 'sections' | 'introMarkdown'> {
 	sections: ArticleSection[]
-	overview: PublishedSection | null
+	overview: ArticleSection | null
 }
 
 /** Serialize the editable Markdown subset without importing game data or UI code. */
@@ -223,20 +256,64 @@ function markdownArticleBlocks(content: string): ArticleBlock[] {
 	return blocks
 }
 
-/** Published empty content is intentional and must not resurrect the seed text. */
-export function composeWikiArticle(fallback: ArticleContent, published: PublishedSection[]): ArticleView {
-	const byKey = new Map(published.map((section) => [canonicalSectionKey(section.key), section]))
-	const overview = byKey.get('overview') ?? null
-	const sections: ArticleSection[] = fallback.sections.filter((section) => !isHiddenArticleSection(section.key)).map((section) => {
-		const current = byKey.get(canonicalSectionKey(section.key)) ?? null
-		byKey.delete(canonicalSectionKey(section.key))
-		return { ...section, blocks: current ? articleBlocks(current.content, current.contentType) : section.blocks, published: current }
-	})
-	for (const section of [...byKey.values()].sort((a, b) => (a.sortOrder ?? 0) - (b.sortOrder ?? 0))) {
-		if (['overview', 'document'].includes(canonicalSectionKey(section.key)) || isHiddenArticleSection(section.key)) continue
-		sections.push({ key: section.key, id: section.key, title: section.key.replaceAll('-', ' '), level: 2, blocks: articleBlocks(section.content, section.contentType), published: section })
+function toPublished(view: SectionView): PublishedSection | null {
+	const translation = view.translation
+	if (!translation) return null
+	return {
+		key: view.key,
+		sectionId: view.sectionId,
+		translationId: translation.id,
+		locale: translation.locale,
+		contentType: view.contentType,
+		title: translation.title,
+		content: translation.content,
+		status: translation.status,
+		version: translation.version,
+		sortOrder: view.sortOrder,
+		revisionId: translation.revisionId,
+		availableLocales: view.availableLocales,
+		pendingProposals: view.pendingProposals
 	}
-	return { ...fallback, intro: overview ? articleBlocks(overview.content, overview.contentType) : fallback.intro, sections, overview }
+}
+
+function toArticleSection(view: SectionView, fallback?: ArticleSectionContent): ArticleSection {
+	const published = toPublished(view)
+	return {
+		key: view.key,
+		id: fallback?.id ?? view.key,
+		title: published?.title || fallback?.title || view.key.replaceAll('-', ' '),
+		level: fallback?.level ?? ((view.headingLevel === 3 || view.headingLevel === 4 ? view.headingLevel : 2) as 2 | 3 | 4),
+		blocks: published ? articleBlocks(published.content, published.contentType) : [],
+		sectionId: view.sectionId,
+		availableLocales: view.availableLocales,
+		pendingProposals: view.pendingProposals,
+		published
+	}
+}
+
+/**
+ * Merges the page skeleton with the translations of ONE locale. A section without a translation
+ * in that locale stays empty and is flagged through `published === null`; content is never taken
+ * from another language.
+ */
+export function composeWikiArticle(fallback: ArticleContent, views: SectionView[]): ArticleView {
+	const byKey = new Map(views.map((view) => [canonicalSectionKey(view.key), view]))
+	const overviewView = byKey.get('overview') ?? null
+	const overview = overviewView ? toArticleSection(overviewView, { key: 'overview', id: 'Overview', title: 'Overview', level: 2, blocks: [] }) : null
+	const sections: ArticleSection[] = fallback.sections
+		.filter((section) => !isHiddenArticleSection(section.key))
+		.map((section) => {
+			const key = canonicalSectionKey(section.key)
+			const view = byKey.get(key)
+			if (view) byKey.delete(key)
+			return view ? toArticleSection(view, section) : { ...section, blocks: [], sectionId: null, availableLocales: [], pendingProposals: 0, published: null }
+		})
+	for (const view of [...byKey.values()].sort((a, b) => a.sortOrder - b.sortOrder)) {
+		const key = canonicalSectionKey(view.key)
+		if (key === 'overview' || key === 'document' || isHiddenArticleSection(view.key)) continue
+		sections.push(toArticleSection(view))
+	}
+	return { ...fallback, intro: overview?.blocks ?? [], sections, overview }
 }
 
 export function articleToc(sections: ArticleSectionContent[]) {
@@ -267,7 +344,10 @@ const UI = {
 		admin: 'Admin', adminUsers: 'Users', adminSearch: 'Search name or email', adminRole: 'Role', adminRoleUser: 'User', adminRoleTrusted: 'Trusted', adminRoleModerator: 'Moderator', adminStatus: 'Status', adminJoined: 'Joined', adminRoleConfirm: 'Change this user role?', adminNoUsers: 'No users found.', adminLoadFailed: 'Could not load data.', adminSaved: 'Saved.', adminPending: 'Pending review',
 		conflict: 'This section changed while you were editing. Your draft has been kept.', reload: 'Load latest version', compare: 'Compare with latest',
 		readOnly: 'This section is available for reading. Editing is not available yet.', show: 'show', hide: 'hide', overview: 'Overview',
-		sessionExpired: 'Your session has expired. Sign in again to submit this draft.', review: 'Review changes', refresh: 'Refresh', summary: 'Edit summary', withdraw: 'Withdraw proposal', withdrawn: 'Proposal withdrawn', rebase: 'Keep draft and use latest version'
+		sessionExpired: 'Your session has expired. Sign in again to submit this draft.', review: 'Review changes', refresh: 'Refresh', summary: 'Edit summary', withdraw: 'Withdraw proposal', withdrawn: 'Proposal withdrawn', rebase: 'Keep draft and use latest version',
+		missing: 'This section has no English version yet.', createTranslation: 'Create this version', creating: 'Creating…',
+		statusDraft: 'Draft', statusPending: 'Pending review', statusPublished: 'Published',
+		localeEng: 'English', localeZhs: '简体中文', tableScroll: 'Horizontally scrollable table', title: 'Section title', unknownEntity: 'Unknown entity', details: 'Details'
 	},
 	zhs: {
 		edit: '编辑', copy: '复制章节链接', copied: '链接已复制', copyFailed: '请复制此链接', history: '历史',
@@ -286,8 +366,15 @@ const UI = {
 		admin: '管理后台', adminUsers: '用户管理', adminSearch: '搜索名称或邮箱', adminRole: '角色', adminRoleUser: '普通用户', adminRoleTrusted: '可信用户', adminRoleModerator: '审核员', adminStatus: '状态', adminJoined: '注册时间', adminRoleConfirm: '确认修改该用户角色？', adminNoUsers: '未找到用户。', adminLoadFailed: '加载失败。', adminSaved: '已保存。', adminPending: '待审核内容',
 		conflict: '编辑期间此章节已更新，草稿已保留。', reload: '载入最新版本', compare: '与最新版本比较',
 		readOnly: '此章节可供阅读，暂未开放编辑。', show: '显示', hide: '隐藏', overview: '概述',
-		sessionExpired: '登录已失效，请重新登录后提交草稿。', review: '审核修改', refresh: '刷新', summary: '编辑摘要', withdraw: '撤回提案', withdrawn: '提案已撤回', rebase: '保留草稿并采用最新版本'
+		sessionExpired: '登录已失效，请重新登录后提交草稿。', review: '审核修改', refresh: '刷新', summary: '编辑摘要', withdraw: '撤回提案', withdrawn: '提案已撤回', rebase: '保留草稿并采用最新版本',
+		missing: '此章节尚无中文版本。', createTranslation: '创建此语言版本', creating: '创建中…',
+		statusDraft: '草稿', statusPending: '待审核', statusPublished: '已发布',
+		localeEng: 'English', localeZhs: '简体中文', tableScroll: '可横向滚动的表格', title: '章节标题', unknownEntity: '未知实体', details: '详情'
 	}
 } as const
 
-export function wikiUi(locale: string) { return locale === 'zhs' || locale === 'zh' ? UI.zhs : UI.eng }
+export function wikiUi(locale?: string) { return UI[normalizeWikiLocale(locale) ?? DEFAULT_WIKI_LOCALE] }
+
+export function wikiLocaleLabel(locale: WikiLocale): string {
+	return locale === 'zhs' ? UI.zhs.localeZhs : UI.eng.localeEng
+}

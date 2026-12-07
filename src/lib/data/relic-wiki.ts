@@ -1,4 +1,3 @@
-import raw from './relic-wiki.json'
 import navboxRaw from './relic-wiki-navbox.json'
 
 const WIKI_IMG = '/mods/sts2/images/wiki/relic/'
@@ -122,7 +121,6 @@ export interface RelicWikiNavbox {
 	groups: RelicWikiNavboxGroup[]
 }
 
-export const RELIC_WIKI = raw as unknown as Record<string, RelicWikiPage>
 export const RELIC_WIKI_NAVBOX = navboxRaw as unknown as RelicWikiNavbox
 
 export function relicImage(key: string | undefined) {
