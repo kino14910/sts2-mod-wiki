@@ -1,0 +1,44 @@
+{
+  "overview": {
+    "title": "Overview",
+    "sortOrder": 0,
+    "headingLevel": 2,
+    "contentType": "markdown"
+  },
+  "obtaining": {
+    "title": "Obtaining Bash",
+    "sortOrder": 1,
+    "headingLevel": 2,
+    "contentType": "markdown"
+  },
+  "interactions": {
+    "title": "Interactions",
+    "sortOrder": 2,
+    "headingLevel": 2,
+    "contentType": "markdown"
+  },
+  "synergies": {
+    "title": "Synergies",
+    "sortOrder": 3,
+    "headingLevel": 3,
+    "contentType": "markdown"
+  },
+  "relics": {
+    "title": "Relics",
+    "sortOrder": 4,
+    "headingLevel": 4,
+    "contentType": "markdown"
+  },
+  "notes": {
+    "title": "Notes",
+    "sortOrder": 5,
+    "headingLevel": 2,
+    "contentType": "markdown"
+  },
+  "history": {
+    "title": "Update History",
+    "sortOrder": 6,
+    "headingLevel": 2,
+    "contentType": "markdown"
+  }
+}
